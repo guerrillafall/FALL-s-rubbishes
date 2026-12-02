@@ -48,11 +48,17 @@ namespace SimLifeLauncher
                 string url = "http://127.0.0.1:" + port + "/";
 
                 volatileBool running = new volatileBool { Value = true };
-                Thread serverThread = new Thread(() => ServeLoop(listener, htmlBytes, iconBytes, running))
+                ManualResetEvent ready = new ManualResetEvent(false);
+                Thread serverThread = new Thread(() =>
+                {
+                    ready.Set();
+                    ServeLoop(listener, htmlBytes, iconBytes, running);
+                })
                 {
                     IsBackground = true
                 };
                 serverThread.Start();
+                ready.WaitOne(1000);
 
                 bool launchedApp = LaunchWindow(url, profileDir, true);
                 if (!launchedApp)
@@ -196,6 +202,7 @@ namespace SimLifeLauncher
                     "--app=\"" + url + "\" " +
                     "--user-data-dir=\"" + profileDir + "\" " +
                     "--window-size=920,840 " +
+                    "--no-proxy-server " +
                     "--no-first-run " +
                     "--no-default-browser-check";
                 ProcessStartInfo psi = new ProcessStartInfo(browser, args)

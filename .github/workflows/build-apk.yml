@@ -43,16 +43,22 @@ jobs:
       - name: Apply custom Gemini catgirl app icon
         run: |
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          python3 - <<'PY'
-          import os, subprocess, sys
-          try:
-              from PIL import Image
-          except ImportError:
-              try:
-                  subprocess.check_call([sys.executable, "-m", "pip", "install", "--break-system-packages", "--quiet", "Pillow"])
-              except Exception:
-                  subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "Pillow"])
-              from PIL import Image
+          if command -v convert >/dev/null 2>&1; then
+            for pair in "mipmap-mdpi:48" "mipmap-hdpi:72" "mipmap-xhdpi:96" "mipmap-xxhdpi:144" "mipmap-xxxhdpi:192"; do
+              folder="${pair%%:*}"
+              px="${pair##*:}"
+              out_dir="android/app/src/main/res/$folder"
+              mkdir -p "$out_dir"
+              convert icon.png -resize "${px}x${px}!" "$out_dir/ic_launcher.png"
+              cp "$out_dir/ic_launcher.png" "$out_dir/ic_launcher_round.png"
+              cp "$out_dir/ic_launcher.png" "$out_dir/ic_launcher_foreground.png"
+            done
+            echo "Custom catgirl launcher icons generated via ImageMagick."
+          else
+            python3 -m pip install --user --break-system-packages --quiet Pillow || python3 -m pip install --user --quiet Pillow
+            python3 - <<'PY'
+          import os
+          from PIL import Image
 
           src = Image.open("icon.png").convert("RGBA")
           sizes = {
@@ -70,8 +76,9 @@ jobs:
               resized.save(os.path.join(out_dir, "ic_launcher.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_round.png"), "PNG")
               resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"), "PNG")
-          print("Custom catgirl launcher icons generated cleanly.")
+          print("Custom catgirl launcher icons generated via Pillow.")
           PY
+          fi
 
       - name: Build installable Android APK
         working-directory: android
