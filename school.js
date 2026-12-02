@@ -169,7 +169,7 @@ function renderSchool(view) {
   $("quit").hidden=!view.origin;
   $("term").textContent=!view.origin?"序章 · 离家之前":stage?view.gradeLabel+" · "+(view.origin.tag||view.origin.label):"毕业 · 夏日来信";
   if(!view.origin){
-    scene("你有哥哥吗？",state.turn?"翻回手记的扉页。这一次出发去星野学园前，你家里有哥哥吗？":"开学那天，阳光刚刚落到门槛上。在背起书包出门之前——你家里有哥哥吗？");
+    scene("模拟人生？！",state.turn?"翻回手记的扉页。这一次重新回到开学那天，你打算怎么走完这十二年？":"开学那天，阳光刚刚落到门槛上。书包还轻飘飘的，未来十二年要怎么填满，全凭你自己一步步走出来。");
     origins.forEach(o=>choice(o.label,()=>sendAction("origin",undefined,o.id)));
     return;
   }

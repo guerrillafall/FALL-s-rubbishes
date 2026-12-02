@@ -54,7 +54,9 @@ function step(s,type,index,id,draw=0.5) {
 }
 const last=s=>s.school.journal.at(-1);
 
-// 1. 开局对照：空书包（正常渐进解锁）vs 哥哥的旧电脑（AI神力：提前接触编程 + 提前解锁新学法 + 高编程数学加成）
+// 1. 公共版开局校验：无哥哥外挂、正常渐进解锁学习方法，且旧档 origin="brother" 应无损迁移为普通开局
+assert.equal(content.origins.length,1,"公共版应仅保留单一正常开局");
+assert.equal(applyAction(newLife(),{type:"origin",id:"brother"},()=>0.5).ok,false,"公共版不应允许选择哥哥外挂开局");
 const openResult=applyAction(newLife(),{type:"origin",id:"alone"},()=>0.5);
 assert.ok(openResult.ok && openResult.event.outcome);
 const opened=openResult.state;
@@ -65,20 +67,12 @@ assert.equal(hasMethod(start,"reflect"),false);
 assert.equal(hasMethod(start,"aiAssist"),false);
 assert.equal(applyAction(start,{type:"study",index:0,id:"mentor"}).ok,false);
 assert.equal(applyAction(start,{type:"hobby",index:1}).ok,false);
-// 哥哥开局：小学即可练编程、直接解锁高阶学法与 AI 拆解思路，且编程对数学加成显著高于绘画对科学
-const broStart=step(step(newLife(),"origin",undefined,"brother"),"discover",0);
-assert.equal(hasMethod(broStart,"mentor"),true);
-assert.equal(hasMethod(broStart,"reflect"),true);
-assert.equal(hasMethod(broStart,"aiAssist"),true);
-const broCoded=step(broStart,"hobby",1);
-assert.ok(broCoded.school.hobbies[1]>0);
-const broArt=step(broStart,"hobby",0);
-const midCompare=structuredClone(broCoded);midCompare.school.stage=1;midCompare.school.hobbies=[20,20,0];
+// 初中阶段解锁编程，编程对数学加成显著高于绘画对科学
+const midCompare=structuredClone(start);midCompare.school.stage=1;midCompare.school.hobbies=[20,20,0];
 assert.ok(inspectLife(midCompare).hobbyBoost(1) > inspectLife(midCompare).hobbyBoost(0) * 2);
-assert.ok(inspectLife(broCoded).hobbyBoost(1) > 0);
-const broAiStudy=step(broCoded,"study",0,"aiAssist");
-assert.equal(last(broAiStudy).outcome.sceneKey,"code");
-assert.ok(broAiStudy.skills[0] > broCoded.skills[0]);
+// 兼容迁移：旧存档如果带有 origin="brother"，加载后应平滑迁移为 "alone" 不报错
+const oldBroSave=structuredClone(start);oldBroSave.origin="brother";
+assert.equal(loadLife(oldBroSave).origin,"alone");
 // 死学习多次可自行悟出问学长
 let roteOnly=start;
 for(let k=0;k<content.learning.roteUnlockMentor;k++) roteOnly=step(roteOnly,"study",0,"rote");

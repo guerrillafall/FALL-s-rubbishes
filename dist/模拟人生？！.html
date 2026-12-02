@@ -36,7 +36,6 @@ const WORLD = {
   aids: [
     {name:"独立完成", add:0, factor:1, cost:0, gain:7, retrieval:true},
     {name:"请学姐指导", add:8, factor:1, cost:1, gain:8, retrieval:true},
-    {name:"哥哥留下的 AI", origin:"brother", add:5, factor:2, cost:2, gain:1},
     {name:"秘藏星盘", add:12, factor:3, cost:4, gain:0}
   ],
   events: [
@@ -70,7 +69,7 @@ const stages = [
 ];
 const interests = [
   {name:"绘画",scene:"把窗边同一片叶子的三种阴影画进速写本。",unlock:1,skill:2,directDivisor:25,aversionHeal:3.5,tensionHeal:2,art:"",sceneKey:"paint"},
-  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,brotherEarly:true,transferDivisor:22,directDivisor:10,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
+  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,transferDivisor:22,directDivisor:10,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
   {name:"音乐",scene:"和同桌把总是错开的那一小节合奏完整。",aversionHeal:4.5,tensionHeal:2.5,art:"",sceneKey:"music"}
 ];
 const discoveries = [
@@ -146,8 +145,7 @@ const playActivities = [
 ];
 
 const origins = [
-  {id:"brother",art:"",label:"有",tag:"有哥哥",opening:"哥哥把他的旧电脑放进了你的书包。屏幕里有个会回话的 AI，他叮嘱你，有疑问时也要亲眼看看。",first:"拍下树影，让哥哥的 AI 猜猜",result:"AI 说树影还会往前挪。你把电脑合上，在它说的位置放了一块石子。",activity:"和哥哥核对 AI 的解释",experience:"哥哥让 AI 讲了一遍数学步骤，你在纸上重新推了一遍，圈出了它跳过的环节。",skill:0},
-  {id:"alone",art:"",label:"没有",tag:"没有哥哥",opening:"书包是空的，也没人替你准备旧电脑或捷径。路过操场时，你注意到树下还有别人用剩的粉笔。",first:"捡起粉笔，请路过的同学作个记号",result:"你们在地上各画了一笔，约好放学再来。空书包里多了一小截粉笔。",activity:"去阅览室自己找答案",experience:"你从旧科学图鉴后面的索引一路翻过去，用手指按住了那张和窗外很像的图。",skill:2}
+  {id:"alone",art:"",label:"背起书包出发",tag:"十二年成长手记",opening:"书包里只装着新发的课本和一截短铅笔，没有任何捷径或外挂。路过操场时，你注意到树下还有别人用剩的粉笔。",first:"捡起粉笔，请路过的同学作个记号",result:"你们在地上各画了一笔，约好放学再来。空书包里多了一小截粉笔。",activity:"去阅览室自己找答案",experience:"你从旧科学图鉴后面的索引一路翻过去，用手指按住了那张和窗外很像的图。",skill:2}
 ];
 const insightRules = {
   thresholds:[3,7,12],
@@ -195,12 +193,6 @@ const studyMethods = [
     unlockPlan:2, unlockRote:7,
     desc:"合上{skill}练习册，自己按题型拆了一遍错因与思路，把零散的解法串成了套路。",
     feeling:"reflect"
-  },
-  {
-    id:"aiAssist", name:"让 AI 拆解思路", base:5.4, talentAdd:1.8, fatigue:0.4, awareness:0.7, effective:1,
-    origin:"brother",
-    desc:"打开哥哥留下的旧电脑，让 AI 把{skill}难题一步步拆成听得懂的台阶，再照着自己推演了一遍。",
-    feeling:"aiAssist"
   }
 ];
 const classRankTiers = [
@@ -271,7 +263,6 @@ const outcomeFeelings = {
   "rote": "手腕写得发酸，草稿纸堆了一摞，合上本子却觉得脑子里糊成一团——光靠死学，好像费了很大劲也没走多远。",
   "mentor": "学长学姐随手画的那条辅助线，顶得上我自己闷头硬磨好几晚。会问人，真的不一样。",
   "reflect": "把零碎的题收拢成几条规律的那一刻，忽然觉得脑子里亮堂了一块。原来这才是会学。",
-  "aiAssist": "屏幕里的 AI 三两下就把绕人的步骤拆成了清晰的台阶——效率高得像开了挂，合上电脑前你又照着哥哥的叮嘱自己顺了一遍。",
   "tired": "眼睛有点发酸，草稿越写越潦草。大概是连着绷太紧了，脑子已经快转不动了。",
   "advanced": "写到最后一行时忽然一轻——原来之前总觉得绕远的地方，今天已经能一步跨过去了。",
   "copyEasy": "三下五除二把答案誊完合上本子，心里暗暗松了口气：反正交差了，省出时间痛快玩去吧。",
@@ -536,10 +527,6 @@ const graduationReflections = {
       title:"《清醒见证沉船的补课狂人》",
       summary:"童年把自由额度一次性刷爆，直到中学才突然醒悟猛踩油门。最黑色幽默的是：你拼命学出了足够看懂全局的清醒，而这份清醒送给你的第一份大礼，就是让你亲手算明白早年欠下的死账有多难填平。"
     },
-    aiPioneer: {
-      title:"《开局自带外挂的降维玩家》",
-      summary:"别人还在靠十年寒窗一点点手搓经验，你靠着家里那台哥哥留下的旧电脑直接把学习难度调成了简单模式。时代红利吃得确实痛快，只是走出考场后别忘了顺手摸摸口袋：拔掉电源之后，还有几分本事真长在自己身上。"
-    },
     steadyMaster: {
       title:"《系统漏网的清醒幸存者》",
       summary:"居然既没被题海腌成只认标准答案的咸鱼，没被计划表哄成精神自律大师，也没被熬夜和短视频吸干精气神——在星野学园这种地方，你简直像一个违背出厂设置的反常样本。"
@@ -599,11 +586,6 @@ const graduationReflections = {
       tag:"最残忍的清醒",
       title:"拼命学出高认知，只为看清自己追不上",
       body:"路边一条摆烂怪至少还能糊里糊涂考完怪题目太偏，你偏偏在后半程咬牙拼出了 3 级高认知——结果清醒给你的第一个奖赏，就是把小学空白留下的死账一笔笔算到小数点后一位，让你睁着眼睛看清倒计时。"
-    },
-    aiWheelchair: {
-      tag:"赛博轮椅选手",
-      title:"哥哥的旧电脑含泪扛下了所有",
-      body:"靠着 AI 拆题（{ai} 次）和编程红利一路丝滑超车，把同龄人熬秃头才跨过去的坎走成了平地。顺风车确实舒服，但偶尔也得确认一下：离开屏幕和提示词以后，你自己的脑子还在不在开机状态。"
     },
     rareSurvivor: {
       tag:"反常样本",
@@ -666,10 +648,6 @@ const graduationReflections = {
     planTrap:{
       mindset:"一焦虑就想画计划表——看着红蓝彩笔排出来的整整齐齐的格子，你瞬间收获了「人生尽在掌握」的虚假快感，顺理成章把真正动笔做题推到了下周。",
       consequence:"抽屉里攒满了一叠堪称艺术品的计划表，执行周数却被「精神自律」白白吃掉一大截。计划表本身不会长脚去考场，画得再精致也替你涨不了一分实力。"
-    },
-    aiPowered:{
-      mindset:"你对新工具嗅觉极灵，压根不愿把青春耗在低效重复里，直接搬出哥哥的旧电脑和 AI 拆题，把别人的苦力活变成了自己的加速器。",
-      consequence:"借着 AI 与早期编程红利，你用极低的疲劳跑出了碾压级效率；唯一要提防的，就是别把「AI 懂了」错当成「我也懂了」，进了闭卷考场可没法联网。"
     },
     balanced:{
       mindset:"你没掉进「光刷题感动自己」的坑，也没沉迷「画完计划就当学完」的幻觉——卡壳了就问人，做完了就总结，把每一点精力都花在了刀刃上。",
@@ -920,7 +898,7 @@ function renderSchool(view) {
   $("quit").hidden=!view.origin;
   $("term").textContent=!view.origin?"序章 · 离家之前":stage?view.gradeLabel+" · "+(view.origin.tag||view.origin.label):"毕业 · 夏日来信";
   if(!view.origin){
-    scene("你有哥哥吗？",state.turn?"翻回手记的扉页。这一次出发去星野学园前，你家里有哥哥吗？":"开学那天，阳光刚刚落到门槛上。在背起书包出门之前——你家里有哥哥吗？");
+    scene("模拟人生？！",state.turn?"翻回手记的扉页。这一次重新回到开学那天，你打算怎么走完这十二年？":"开学那天，阳光刚刚落到门槛上。书包还轻飘飘的，未来十二年要怎么填满，全凭你自己一步步走出来。");
     origins.forEach(o=>choice(o.label,()=>sendAction("origin",undefined,o.id)));
     return;
   }
@@ -1347,7 +1325,6 @@ function weightedSkill(save, i) {
 function canHobby(save, i) {
   const h = interests[i];
   if (!h) return false;
-  if (save.origin === "brother" && h.brotherEarly) return true;
   return (h.minStage ?? 0) <= save.school.stage;
 }
 
@@ -1356,7 +1333,6 @@ function hasMethod(save, id) {
   if (!m) return false;
   if (m.origin && m.origin !== save.origin) return false;
   if (id === "rote") return true;
-  if (save.origin === "brother") return true;
   return (save.planCount ?? 0) >= m.unlockPlan || (save.roteCount ?? 0) >= m.unlockRote;
 }
 
@@ -1415,6 +1391,7 @@ function loadLife(saved) {
     life.legacyBonus=bonus;
   }
   life.skills = WORLD.skills.map((_,i)=>weightedSkill(life,i));
+  if(life.origin && !origins.some(o=>o.id===life.origin)) life.origin="alone";
   life.school.hobbies = interests.map((_,i)=>life.school.hobbies[i] ?? 0);
   life.rusty=WORLD.skills.map((_,i)=>Boolean(life.rusty?.[i]));
   life.copied=Number(saved.copied ?? 0);
@@ -1520,7 +1497,7 @@ function directHobbyBonus(save, skillIndex) {
   const s = save.school;
   return round1(interests.reduce((sum, h, j) => {
     if (h.skill !== skillIndex || !h.directDivisor) return sum;
-    const unlockStage = save.origin === "brother" && h.brotherEarly ? 0 : h.unlock;
+    const unlockStage = h.unlock;
     if (s.stage < unlockStage) return sum;
     return sum + (s.hobbies[j] ?? 0) / h.directDivisor;
   }, 0));
@@ -1654,7 +1631,7 @@ function inspectLife(save) {
   const hobbyBoost = i => {
     const h = interests[i];
     if (h.skill === undefined) return 0;
-    const unlockStage = save.origin === "brother" && h.brotherEarly ? 0 : h.unlock;
+    const unlockStage = h.unlock;
     if (s.stage < unlockStage) return 0;
     return s.hobbies[i] / (h.transferDivisor || balance.transferDivisor);
   };
@@ -1821,7 +1798,6 @@ function buildGraduationReport(save) {
   const primaryPlay=journal.filter(e=>e.stage===0 && e.kind==="play").length;
   const primaryStudy=journal.filter(e=>e.stage===0 && e.kind==="study").length;
   const studyTotal=journal.filter(e=>e.kind==="study").length;
-  const aiUses=journal.filter(e=>e.outcome?.feeling==="aiAssist").length;
   const mentorUses=journal.filter(e=>e.outcome?.feeling==="mentor").length;
   const reflectUses=journal.filter(e=>e.outcome?.feeling==="reflect").length;
   const stayUpUses=journal.filter(e=>e.outcome?.feeling==="sneakNight").length;
@@ -1849,7 +1825,6 @@ function buildGraduationReport(save) {
   else if((s.play>=14 && avgSkill<25) || copied>=4 || (videoUses>=3 && avgSkill<28)) archKey="playHedonist";
   else if(primaryPlay>=8 && primaryStudy<=4) archKey="lateAwakening";
   else if(roteUses>=6 && mentorUses+reflectUses<=2) archKey="roteGrinder";
-  else if(save.origin==="brother" && (aiUses>=3 || s.hobbies[1]>=40)) archKey="aiPioneer";
   else if(avgSkill>=30 && copied<=1) archKey="steadyMaster";
   const archetype=graduationReflections.archetypes[archKey];
 
@@ -1876,7 +1851,6 @@ function buildGraduationReport(save) {
   if(videoUses>=2) addRoast("videoJunkie",{videos:videoUses});
   if(copied>=2) addRoast("copyKing",{copied});
   if(view.insight>=3 && (hadUnrecoverable || avgSkill<32)) addRoast("clearEyedDoom");
-  if(save.origin==="brother" && aiUses>=2) addRoast("aiWheelchair",{ai:aiUses});
   if(!roasts.length) addRoast("rareSurvivor");
 
   const examTrail=s.exams.map(ex=>({
@@ -1911,17 +1885,16 @@ function buildGraduationReport(save) {
   });
 
   // 04: 学习方法与计划表
-  const methodKey=aiUses>=3?"aiPowered":isPlanAddict?"planTrap":(roteUses>=5 && mentorUses+reflectUses<=2)?"roteHeavy":"balanced";
+  const methodKey=isPlanAddict?"planTrap":(roteUses>=5 && mentorUses+reflectUses<=2)?"roteHeavy":"balanced";
   const mRef=graduationReflections.methods[methodKey];
   const methodBehavior=`十二年里你埋头死学 ${roteUses} 次、请教学长学姐 ${mentorUses} 次、总结经验 ${reflectUses} 次`
-    +(aiUses>0?`、用 AI 拆题 ${aiUses} 次`:"")
     +(teachUses>0?`、小组讲题 ${teachUses} 次`:"")
     +(mockUses>0?`、限时模考 ${mockUses} 次`:"")
     +`，一共画了 ${planUses} 份计划表`
     +(emptyPlanUses>=2?`（含反复重画 ${emptyPlanUses} 次）`:"")+"。";
   items.push({
     index:"04", label:"第 4 题 · 学习方法与计划表",
-    badge:methodKey==="aiPowered"?"AI 加速":methodKey==="planTrap"?"计划成瘾":methodKey==="roteHeavy"?"死学偏多":"得法从容",
+    badge:methodKey==="planTrap"?"计划成瘾":methodKey==="roteHeavy"?"死学偏多":"得法从容",
     behavior:methodBehavior, mindset:mRef.mindset, consequence:mRef.consequence,
     text:methodBehavior+" "+mRef.mindset+" "+mRef.consequence
   });
@@ -1991,7 +1964,7 @@ function applyAction(save, action, random = Math.random) {
     if(save.origin || !origin)return reject("这段人生已有来处。");
     next.origin=origin.id;
     next.feelingSeed=Math.floor(random()*1000000)+1;
-    if(!save.turn)next.credits=origin.id==="brother"?balance.startCredits:0;
+    if(!save.turn)next.credits=0;
     return {ok:true,state:next,event:{kind:"origin",description:origin.opening,
       outcome:{sceneKey:"origin",art:origin.art||"",feeling:"origin",title:origin.tag||origin.label}}};
   }
@@ -2120,7 +2093,7 @@ function applyAction(save, action, random = Math.random) {
         next.aversion=clampAversion((next.aversion||0)-1.5);
         if((save.aversion||0)>=2)feedback.push("aversionPlanDrive");
       }else{
-        const avAdd=(studyMethod==="rote"?2.2:studyMethod==="aiAssist"?0.9:1.3)*avRate;
+        const avAdd=(studyMethod==="rote"?2.2:1.3)*avRate;
         next.aversion=clampAversion((next.aversion||0)+avAdd);
         if(next.aversion>=learning.aversionWarn)feedback.push("aversionHigh");
       }
@@ -2356,7 +2329,7 @@ function applyAction(save, action, random = Math.random) {
   const entry=s.journal.at(-1);
   let feeling=action.type,sceneKey=action.type,art="";
   if(action.type==="study"){
-    sceneKey=studyMethod==="aiAssist"?"code":"desk";
+    sceneKey="desk";
     const mObj=studyMethods.find(m=>m.id===studyMethod);
     feeling=view.finalSprint?"finalSprint"
       :next.fatigue>=learning.fatigueLimit?"tired"

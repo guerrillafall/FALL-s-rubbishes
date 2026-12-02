@@ -11,7 +11,6 @@ function weightedSkill(save, i) {
 function canHobby(save, i) {
   const h = interests[i];
   if (!h) return false;
-  if (save.origin === "brother" && h.brotherEarly) return true;
   return (h.minStage ?? 0) <= save.school.stage;
 }
 
@@ -20,7 +19,6 @@ function hasMethod(save, id) {
   if (!m) return false;
   if (m.origin && m.origin !== save.origin) return false;
   if (id === "rote") return true;
-  if (save.origin === "brother") return true;
   return (save.planCount ?? 0) >= m.unlockPlan || (save.roteCount ?? 0) >= m.unlockRote;
 }
 
@@ -79,6 +77,7 @@ function loadLife(saved) {
     life.legacyBonus=bonus;
   }
   life.skills = WORLD.skills.map((_,i)=>weightedSkill(life,i));
+  if(life.origin && !origins.some(o=>o.id===life.origin)) life.origin="alone";
   life.school.hobbies = interests.map((_,i)=>life.school.hobbies[i] ?? 0);
   life.rusty=WORLD.skills.map((_,i)=>Boolean(life.rusty?.[i]));
   life.copied=Number(saved.copied ?? 0);
@@ -184,7 +183,7 @@ function directHobbyBonus(save, skillIndex) {
   const s = save.school;
   return round1(interests.reduce((sum, h, j) => {
     if (h.skill !== skillIndex || !h.directDivisor) return sum;
-    const unlockStage = save.origin === "brother" && h.brotherEarly ? 0 : h.unlock;
+    const unlockStage = h.unlock;
     if (s.stage < unlockStage) return sum;
     return sum + (s.hobbies[j] ?? 0) / h.directDivisor;
   }, 0));
@@ -318,7 +317,7 @@ function inspectLife(save) {
   const hobbyBoost = i => {
     const h = interests[i];
     if (h.skill === undefined) return 0;
-    const unlockStage = save.origin === "brother" && h.brotherEarly ? 0 : h.unlock;
+    const unlockStage = h.unlock;
     if (s.stage < unlockStage) return 0;
     return s.hobbies[i] / (h.transferDivisor || balance.transferDivisor);
   };
@@ -485,7 +484,6 @@ function buildGraduationReport(save) {
   const primaryPlay=journal.filter(e=>e.stage===0 && e.kind==="play").length;
   const primaryStudy=journal.filter(e=>e.stage===0 && e.kind==="study").length;
   const studyTotal=journal.filter(e=>e.kind==="study").length;
-  const aiUses=journal.filter(e=>e.outcome?.feeling==="aiAssist").length;
   const mentorUses=journal.filter(e=>e.outcome?.feeling==="mentor").length;
   const reflectUses=journal.filter(e=>e.outcome?.feeling==="reflect").length;
   const stayUpUses=journal.filter(e=>e.outcome?.feeling==="sneakNight").length;
@@ -513,7 +511,6 @@ function buildGraduationReport(save) {
   else if((s.play>=14 && avgSkill<25) || copied>=4 || (videoUses>=3 && avgSkill<28)) archKey="playHedonist";
   else if(primaryPlay>=8 && primaryStudy<=4) archKey="lateAwakening";
   else if(roteUses>=6 && mentorUses+reflectUses<=2) archKey="roteGrinder";
-  else if(save.origin==="brother" && (aiUses>=3 || s.hobbies[1]>=40)) archKey="aiPioneer";
   else if(avgSkill>=30 && copied<=1) archKey="steadyMaster";
   const archetype=graduationReflections.archetypes[archKey];
 
@@ -540,7 +537,6 @@ function buildGraduationReport(save) {
   if(videoUses>=2) addRoast("videoJunkie",{videos:videoUses});
   if(copied>=2) addRoast("copyKing",{copied});
   if(view.insight>=3 && (hadUnrecoverable || avgSkill<32)) addRoast("clearEyedDoom");
-  if(save.origin==="brother" && aiUses>=2) addRoast("aiWheelchair",{ai:aiUses});
   if(!roasts.length) addRoast("rareSurvivor");
 
   const examTrail=s.exams.map(ex=>({
@@ -575,17 +571,16 @@ function buildGraduationReport(save) {
   });
 
   // 04: 学习方法与计划表
-  const methodKey=aiUses>=3?"aiPowered":isPlanAddict?"planTrap":(roteUses>=5 && mentorUses+reflectUses<=2)?"roteHeavy":"balanced";
+  const methodKey=isPlanAddict?"planTrap":(roteUses>=5 && mentorUses+reflectUses<=2)?"roteHeavy":"balanced";
   const mRef=graduationReflections.methods[methodKey];
   const methodBehavior=`十二年里你埋头死学 ${roteUses} 次、请教学长学姐 ${mentorUses} 次、总结经验 ${reflectUses} 次`
-    +(aiUses>0?`、用 AI 拆题 ${aiUses} 次`:"")
     +(teachUses>0?`、小组讲题 ${teachUses} 次`:"")
     +(mockUses>0?`、限时模考 ${mockUses} 次`:"")
     +`，一共画了 ${planUses} 份计划表`
     +(emptyPlanUses>=2?`（含反复重画 ${emptyPlanUses} 次）`:"")+"。";
   items.push({
     index:"04", label:"第 4 题 · 学习方法与计划表",
-    badge:methodKey==="aiPowered"?"AI 加速":methodKey==="planTrap"?"计划成瘾":methodKey==="roteHeavy"?"死学偏多":"得法从容",
+    badge:methodKey==="planTrap"?"计划成瘾":methodKey==="roteHeavy"?"死学偏多":"得法从容",
     behavior:methodBehavior, mindset:mRef.mindset, consequence:mRef.consequence,
     text:methodBehavior+" "+mRef.mindset+" "+mRef.consequence
   });
@@ -655,7 +650,7 @@ function applyAction(save, action, random = Math.random) {
     if(save.origin || !origin)return reject("这段人生已有来处。");
     next.origin=origin.id;
     next.feelingSeed=Math.floor(random()*1000000)+1;
-    if(!save.turn)next.credits=origin.id==="brother"?balance.startCredits:0;
+    if(!save.turn)next.credits=0;
     return {ok:true,state:next,event:{kind:"origin",description:origin.opening,
       outcome:{sceneKey:"origin",art:origin.art||"",feeling:"origin",title:origin.tag||origin.label}}};
   }
@@ -784,7 +779,7 @@ function applyAction(save, action, random = Math.random) {
         next.aversion=clampAversion((next.aversion||0)-1.5);
         if((save.aversion||0)>=2)feedback.push("aversionPlanDrive");
       }else{
-        const avAdd=(studyMethod==="rote"?2.2:studyMethod==="aiAssist"?0.9:1.3)*avRate;
+        const avAdd=(studyMethod==="rote"?2.2:1.3)*avRate;
         next.aversion=clampAversion((next.aversion||0)+avAdd);
         if(next.aversion>=learning.aversionWarn)feedback.push("aversionHigh");
       }
@@ -1020,7 +1015,7 @@ function applyAction(save, action, random = Math.random) {
   const entry=s.journal.at(-1);
   let feeling=action.type,sceneKey=action.type,art="";
   if(action.type==="study"){
-    sceneKey=studyMethod==="aiAssist"?"code":"desk";
+    sceneKey="desk";
     const mObj=studyMethods.find(m=>m.id===studyMethod);
     feeling=view.finalSprint?"finalSprint"
       :next.fatigue>=learning.fatigueLimit?"tired"
