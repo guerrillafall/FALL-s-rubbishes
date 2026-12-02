@@ -1,0 +1,19 @@
+{
+  "name": "模拟人生？！",
+  "short_name": "模拟人生？！",
+  "description": "一场从小学到高考的十二年模拟人生：做题、玩耍、画计划、熬夜与最后清醒的结案诊断。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d1221",
+  "theme_color": "#0d1221",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

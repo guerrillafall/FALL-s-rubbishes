@@ -1,0 +1,486 @@
+import assert from "node:assert/strict";
+import {readFileSync,writeFileSync} from "node:fs";
+import vm from "node:vm";
+
+// 在没有浏览器的环境中运行网页实际使用的脚本。
+const context=vm.createContext({structuredClone});
+for (const file of ["world.js","memory-rules.js","memory.js","engine.js"]) {
+  vm.runInContext(readFileSync(new URL("../"+file,import.meta.url),"utf8"),context,{filename:file});
+}
+const {content,newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection}=vm.runInContext(
+  "({content:{...WORLD,stages,interests,discoveries,balance,playScenes,playCategories,playActivities,origins,sceneArt,stageRooms,outcomeFeelings,stagePlay,uiText,insightRules,learning,studyMethods,classRankTiers,scoreBands,learningText,reflectionText,highRetrospect,examQuestions,examStatusText,graduationReflections},newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection})",context);
+
+const validSkill=i=>Number.isInteger(i) && i>=0 && i<content.skills.length;
+assert.ok(!JSON.stringify(content).includes("[TODO"),"不应残留未填写的 [TODO] 占位符");
+assert.equal(content.practice.length,content.skills.length);
+for (const c of content.characters) assert.ok(validSkill(c.talent));
+for (const e of content.events) assert.ok(validSkill(e.skill) && e.limit>0);
+for (const s of content.stages) assert.ok(Number.isInteger(s.slots) && s.slots>0 && s.pace>0 && s.difficulty>0 && s.weight>0 && s.cap>0);
+assert.equal(JSON.stringify(content.stages.map(s=>s.weight)),JSON.stringify([0.6,0.8,1]));
+assert.equal(content.stages[1].slots,16);
+assert.equal(content.stages[2].slots,18);
+assert.ok(content.stages[2].pace < content.stages[1].pace && content.stages[1].pace < content.stages[0].pace);
+assert.ok(content.stages[2].aversionRate > content.stages[0].aversionRate);
+assert.ok(content.stagePlay[1].length>=3);
+assert.equal(content.stages[2].allowPlay,false);
+assert.equal(content.examQuestions.length,content.skills.length);
+for (const bank of content.examQuestions) {
+  for (const tier of ["easy","medium","hard"]) {
+    assert.ok(bank[tier].length>=6);
+    for (const q of bank[tier]) assert.ok(q.q && q.options.length===4 && Number.isInteger(q.answer) && q.answer>=0 && q.answer<4);
+  }
+}
+// P2-3 回归校验：定积分 ∫₋₁³ (x³ - 3x² + 2) dx 答案必须为 "0"
+const integralQ=content.examQuestions[0].hard.find(q=>q.q.includes("x³ - 3x² + 2"));
+assert.ok(integralQ && integralQ.options[integralQ.answer]==="0");
+for (const h of content.interests) {
+  if(h.unlock!==undefined || h.skill!==undefined) assert.ok(content.stages[h.unlock] && validSkill(h.skill));
+}
+for (const d of content.discoveries) {
+  assert.ok(content.stages[d.stage] && d.at>=0 && d.at<content.stages[d.stage].slots);
+  assert.equal(d.choices.length,d.effects.length);
+  assert.equal(d.choices.length,d.results.length);
+  for (const effect of d.effects) {
+    if(effect.hobby!==undefined) assert.ok(content.interests[effect.hobby]);
+    if(effect.skill!==undefined) assert.ok(validSkill(effect.skill));
+  }
+}
+assert.deepEqual([odds(10,10),odds(15,10),odds(20,10)],[0,.5,1]);
+
+function step(s,type,index,id,draw=0.5) {
+  const r=applyAction(s,{type,index,id},()=>draw);
+  assert.ok(r.ok,JSON.stringify({type,index,id,reason:r.reason}));
+  return r.state;
+}
+const last=s=>s.school.journal.at(-1);
+
+// 1. 开局对照：空书包（正常渐进解锁）vs 哥哥的旧电脑（AI神力：提前接触编程 + 提前解锁新学法 + 高编程数学加成）
+const openResult=applyAction(newLife(),{type:"origin",id:"alone"},()=>0.5);
+assert.ok(openResult.ok && openResult.event.outcome);
+const opened=openResult.state;
+const start=step(opened,"discover",0);
+assert.equal(hasMethod(start,"rote"),true);
+assert.equal(hasMethod(start,"mentor"),false);
+assert.equal(hasMethod(start,"reflect"),false);
+assert.equal(hasMethod(start,"aiAssist"),false);
+assert.equal(applyAction(start,{type:"study",index:0,id:"mentor"}).ok,false);
+assert.equal(applyAction(start,{type:"hobby",index:1}).ok,false);
+// 哥哥开局：小学即可练编程、直接解锁高阶学法与 AI 拆解思路，且编程对数学加成显著高于绘画对科学
+const broStart=step(step(newLife(),"origin",undefined,"brother"),"discover",0);
+assert.equal(hasMethod(broStart,"mentor"),true);
+assert.equal(hasMethod(broStart,"reflect"),true);
+assert.equal(hasMethod(broStart,"aiAssist"),true);
+const broCoded=step(broStart,"hobby",1);
+assert.ok(broCoded.school.hobbies[1]>0);
+const broArt=step(broStart,"hobby",0);
+const midCompare=structuredClone(broCoded);midCompare.school.stage=1;midCompare.school.hobbies=[20,20,0];
+assert.ok(inspectLife(midCompare).hobbyBoost(1) > inspectLife(midCompare).hobbyBoost(0) * 2);
+assert.ok(inspectLife(broCoded).hobbyBoost(1) > 0);
+const broAiStudy=step(broCoded,"study",0,"aiAssist");
+assert.equal(last(broAiStudy).outcome.sceneKey,"code");
+assert.ok(broAiStudy.skills[0] > broCoded.skills[0]);
+// 死学习多次可自行悟出问学长
+let roteOnly=start;
+for(let k=0;k<content.learning.roteUnlockMentor;k++) roteOnly=step(roteOnly,"study",0,"rote");
+assert.equal(hasMethod(roteOnly,"mentor"),true);
+assert.ok(last(roteOnly).feedback.includes("unlockedMentor"));
+// 写计划数值 +0，但第1次解锁问学长、第2次解锁总结经验，并触发计划快感诱惑
+const p1=step(start,"plan",0,"study");
+assert.equal(JSON.stringify(p1.skills),JSON.stringify(start.skills));
+assert.equal(hasMethod(p1,"mentor"),true);
+assert.ok(optionWhisper(p1,inspectLife(p1),"planEntry").includes("计划"));
+const p2=step(p1,"plan",0,"study");
+assert.equal(JSON.stringify(p2.skills),JSON.stringify(start.skills));
+assert.equal(hasMethod(p2,"reflect"),true);
+assert.equal(last(p2).outcome.feeling,"planAddict");
+// 对比死学 vs 请教学长 vs 总结经验的效率差异
+assert.ok(inspectLife(p2).lessonGain(0,"reflect") > inspectLife(p2).lessonGain(0,"mentor"));
+assert.ok(inspectLife(p2).lessonGain(0,"mentor") > inspectLife(p2).lessonGain(0,"rote") * 2);
+
+// 2. 疲劳、厌学系统（学多拒学、计划驱动降厌学、玩一次降厌学/玩多增厌学、绘画音乐强疗愈）、考前三周紧张系统
+assert.equal(optionWhisper(start,inspectLife(start),"play"),"");
+// 玩游戏微弱加数学(0.2)、出门探险微弱加语文(0.1)+科学(0.2)，但远低于正经学习；刷短视频0加成
+assert.equal(content.playCategories.length,2);
+assert.equal(content.playActivities.length,10);
+const playedGame=step(start,"play",undefined,"game");
+assert.equal(playedGame.stageSkills[0][0],0.2);
+assert.ok(playedGame.stageSkills[0][0] < inspectLife(start).lessonGain(0,"rote"));
+const playedExplore=step(start,"play",undefined,"explore");
+assert.equal(playedExplore.stageSkills[0][1],0.1);
+assert.equal(playedExplore.stageSkills[0][2],start.stageSkills[0][2]+0.2);
+const playedVideo=step(start,"play",undefined,"video");
+assert.equal(JSON.stringify(playedVideo.stageSkills),JSON.stringify(start.stageSkills));
+assert.equal(last(playedVideo).outcome.feeling,"playVideo");
+// 玩一次降厌学并生出想学念头；连续玩多了反增厌学
+let avState=structuredClone(start);avState.aversion=6;
+const play1=step(avState,"play");
+assert.ok(play1.aversion < avState.aversion && last(play1).feedback.includes("wantStudy"));
+const play2=step(play1,"play");
+const play3=step(play2,"play");
+assert.ok(play3.aversion > play2.aversion && last(play3).feedback.includes("aversionPlayOver"));
+// 绘画与音乐强力治愈厌学（哪怕已满级依然可用来静心）
+const heavyAv=structuredClone(play3);heavyAv.aversion=9;heavyAv.school.hobbies=[100,0,100];
+assert.equal(applyAction(heavyAv,{type:"study",index:0,id:"rote"}).ok,false);
+// 厌学度拉满时满脑子只想抄答案，抄答案触发 copyBurnout 且不治愈厌学
+const maxAv=structuredClone(heavyAv);maxAv.aversion=content.learning.aversionMax;
+assert.equal(inspectLife(maxAv).aversionMaxed,true);
+assert.ok(inspectLife(maxAv).aversionVoice.includes("抄完"));
+assert.ok(optionWhisper(maxAv,inspectLife(maxAv),"copy",0).includes("抄完"));
+const burnoutCopy=step(maxAv,"copy",0);
+assert.equal(last(burnoutCopy).outcome.feeling,"copyBurnout");
+assert.equal(burnoutCopy.aversion,content.learning.aversionMax);
+const healedMusic=step(heavyAv,"hobby",2);
+assert.ok(healedMusic.aversion < heavyAv.aversion - 3 && last(healedMusic).outcome.feeling==="artHeal");
+const healedPaint=step(heavyAv,"hobby",0);
+assert.ok(healedPaint.aversion < heavyAv.aversion - 2.5);
+// 顶着计划驱动可以突破严重厌学并降低厌学度
+const planBreak=step(heavyAv,"plan",0,"study");
+const drivenStudy=step(planBreak,"study",0,"mentor");
+assert.ok(drivenStudy.aversion < planBreak.aversion && last(drivenStudy).feedback.includes("aversionPlanDrive"));
+// 考前三周紧张系统：游玩增紧张、学习降紧张、绘画音乐安抚紧张、高紧张明显拉低考场发挥并体现在话里
+const crunch=structuredClone(p2);
+crunch.school.stage=1;crunch.school.used=content.stages[1].slots-3;crunch.tension=4;crunch.aversion=0;
+assert.ok(inspectLife(crunch).inExamCrunch && inspectLife(crunch).tensionVoice.includes("中考"));
+const crunchPlay=step(crunch,"play");
+assert.ok(crunchPlay.tension > crunch.tension && last(crunchPlay).outcome.feeling==="playNervous");
+const crunchStudy=step(crunchPlay,"study",0,"reflect");
+assert.ok(crunchStudy.tension < crunchPlay.tension && last(crunchStudy).outcome.feeling==="studyCalm");
+// 疲惫/厌学状态下考前强刷反而越刷越心慌
+const overworkedCrunch=structuredClone(crunchPlay);overworkedCrunch.fatigue=content.learning.fatigueLimit;
+const anxiousGrind=step(overworkedCrunch,"study",0,"reflect");
+assert.ok(anxiousGrind.tension > overworkedCrunch.tension && last(anxiousGrind).feedback.includes("tensionGrind"));
+// 高中学习比小学更快累积厌学，且每周增幅更慢
+const elemA=structuredClone(p2);elemA.aversion=0;elemA.focus=null;
+const highA=structuredClone(elemA);highA.school.stage=2;highA.school.used=2;
+const elemAfter=step(elemA,"study",0,"reflect"), highAfter=step(highA,"study",0,"reflect");
+assert.ok(highAfter.aversion > elemAfter.aversion,"高中学习应比小学更快涨厌学");
+assert.ok(highAfter.stageSkills[2][0] < elemAfter.stageSkills[0][0],"高中每周增幅应明显慢于小学");
+const crunchMusic=step(crunchPlay,"hobby",2);
+assert.ok(crunchMusic.tension < crunchPlay.tension && last(crunchMusic).feedback.includes("tensionArtCalm"));
+// 高紧张拉低考试发挥
+const calmExamState=structuredClone(crunch);
+calmExamState.school.used=content.stages[1].slots;
+calmExamState.stageSkills=[[15,15,15],[15,15,15],[0,0,0]];
+calmExamState.tension=0;
+const tenseExamState=structuredClone(calmExamState);tenseExamState.tension=9;
+const calmRes=applyAction(calmExamState,{type:"exam"},()=>0.5);
+const tenseRes=applyAction(tenseExamState,{type:"exam"},()=>0.5);
+assert.ok(tenseRes.event.exam.score < calmRes.event.exam.score,"高紧张度应明显拉低考试发挥");
+assert.equal(tenseRes.event.exam.status,"nervous");
+let playful=step(step(start,"play"),"play");
+assert.ok(optionWhisper(playful,inspectLife(playful),"copy",0).includes("玩"));
+const copied=step(playful,"copy",0);
+assert.equal(copied.skills[0],playful.skills[0]);
+assert.equal(copied.copied,1);
+assert.equal(last(copied).outcome.feeling,"copyEasy");
+
+// 3. 初中班级排名（50人班，4梯队校验）
+const midBase=structuredClone(p2);
+midBase.school.stage=1;midBase.school.used=2;
+midBase.stageSkills=[[20,20,20],[18,18,18],[0,0,0]];
+assert.ok(inspectLife(midBase).rank.rank<=5);
+midBase.stageSkills=[[12,12,12],[10,10,10],[0,0,0]];
+const r2=inspectLife(midBase).rank.rank;
+assert.ok(r2>=6 && r2<=16,"expected 6-16 got "+r2);
+midBase.stageSkills=[[6,6,6],[7,7,7],[0,0,0]];
+const r3=inspectLife(midBase).rank.rank;
+assert.ok(r3>=17 && r3<=30,"expected 17-30 got "+r3);
+midBase.stageSkills=[[0,0,0],[2,2,2],[0,0,0]];
+const r4=inspectLife(midBase).rank.rank;
+assert.ok(r4>=31 && r4<=50,"expected 31-50 got "+r4);
+
+// 4. 高一/高二偷玩、高三完全禁娱、高考最后四周背水一战、高认知才解锁能力底账、P1-2 不误报“追不上”
+const seniorPoor=structuredClone(p2);
+seniorPoor.school.stage=2;seniorPoor.school.used=2;
+seniorPoor.stageSkills=[[0,0,0],[4,4,4],[2,2,2]];
+seniorPoor.awareness=20;seniorPoor.planning=16;seniorPoor.effectiveTurns=22;
+// 低认知角色即使进入高中满3周，也看不到能力底账
+const lowCogSenior=structuredClone(seniorPoor);lowCogSenior.school.used=4;lowCogSenior.awareness=2;lowCogSenior.planning=2;lowCogSenior.effectiveTurns=0;
+assert.equal(inspectLife(lowCogSenior).insight,0);
+assert.equal(inspectLife(lowCogSenior).ledger.unlocked,false,"低认知角色不应看到高中能力底账");
+const lowCogAfter=step(lowCogSenior,"study",0,"reflect");
+assert.ok(!last(lowCogAfter).feedback.includes("highRevealUnrecoverable"),"低认知角色不应触发精确底账揭晓");
+// 高一（used=2）可熬夜偷偷玩/在学校偷玩手机，不能光明正大打游戏
+assert.equal(inspectLife(seniorPoor).gradeLabel,"高一");
+assert.equal(inspectLife(seniorPoor).playMode,"sneak");
+assert.equal(applyAction(seniorPoor,{type:"play",id:"game"}).ok,false);
+const snuckNight=step(seniorPoor,"play",undefined,"sneakNight");
+assert.ok(snuckNight.fatigue > seniorPoor.fatigue && snuckNight.sleepDebt > 0 && last(snuckNight).outcome.feeling==="sneakNight");
+// 熬夜降低后续学习效率，且轻微降低学科积分
+assert.ok(inspectLife(snuckNight).lessonGain(0,"reflect") < inspectLife(seniorPoor).lessonGain(0,"reflect"),"熬夜后学习能力应明显下降");
+assert.ok([0,1,2].every(k=>inspectLife(snuckNight).level(k) < inspectLife(seniorPoor).level(k)),"熬夜应轻微降低学科积分");
+const snuckPhone=step(seniorPoor,"play",undefined,"schoolPhone");
+assert.ok(snuckPhone.tension > seniorPoor.tension && last(snuckPhone).outcome.feeling==="schoolPhone");
+// 高三（used>=12）彻底禁止一切娱乐
+const realSenior=structuredClone(seniorPoor);realSenior.school.used=12;
+assert.equal(inspectLife(realSenior).gradeLabel,"高三");
+assert.equal(inspectLife(realSenior).playMode,"banned");
+assert.equal(applyAction(realSenior,{type:"play",id:"sneakNight"}).ok,false);
+assert.equal(applyAction(realSenior,{type:"play",id:"schoolPhone"}).ok,false);
+assert.equal(applyAction(realSenior,{type:"play"}).ok,false);
+// 高考最后4周（used=14, weeks=4）：觉得自己快要死了也要拼，打破满厌学拒学 + 1.25 冲刺
+const finalFour=structuredClone(realSenior);finalFour.school.used=14;finalFour.aversion=10;finalFour.focus=null;
+assert.equal(inspectLife(finalFour).finalSprint,true);
+assert.ok(inspectLife(finalFour).tensionVoice.includes("快要死了") && inspectLife(finalFour).tensionVoice.includes("对得起自己"));
+const sprinted=step(finalFour,"study",0,"reflect");
+assert.equal(last(sprinted).outcome.feeling,"finalSprint");
+assert.ok(last(sprinted).feedback.includes("finalSprintPush"));
+assert.equal(inspectLife(seniorPoor).ledger.unlocked,false);
+const seniorWeek3=step(seniorPoor,"study",0,"reflect");
+assert.equal(inspectLife(seniorWeek3).ledger.unlocked,true);
+assert.equal(inspectLife(seniorWeek3).ledger.unrecoverable,true);
+assert.ok(last(seniorWeek3).feedback.includes("highRevealUnrecoverable"));
+assert.ok(last(seniorWeek3).retrospect.includes("第一梯队"));
+// P2-2 回归：低认知角色不解锁底账也不显示精确数值，高认知角色才解锁精确底账
+const lowInsightHigh=structuredClone(seniorWeek3);lowInsightHigh.awareness=0;lowInsightHigh.planning=0;lowInsightHigh.effectiveTurns=0;
+assert.equal(inspectLife(lowInsightHigh).ledger.unlocked,false);
+assert.equal(inspectLife(lowInsightHigh).ledger.numeric,false);
+const highInsightHigh=structuredClone(seniorWeek3);highInsightHigh.awareness=20;highInsightHigh.planning=16;highInsightHigh.effectiveTurns=22;
+assert.equal(inspectLife(highInsightHigh).ledger.unlocked,true);
+assert.equal(inspectLife(highInsightHigh).ledger.numeric,true);
+// 严控认知门槛校验：高认知至少要投入 20 次有效学习（约 40 次学习机会的一半），抄答案与反复空画计划不给认知
+const halfGate=structuredClone(seniorWeek3);
+halfGate.awareness=25;halfGate.planning=20;halfGate.effectiveTurns=19;
+assert.ok(inspectLife(halfGate).insight < 3,"有效学习投入不足 20 次不得进入高认知");
+assert.equal(inspectLife(halfGate).ledger.unlocked,false,"有效学习不足 20 次不得解锁能力底账");
+halfGate.effectiveTurns=20;
+assert.equal(inspectLife(halfGate).insight,3,"三项门槛均达标后应进入高认知");
+assert.equal(inspectLife(halfGate).ledger.unlocked,true);
+// 抄答案与反复空画计划均不加认知、不计有效学习
+const copyCheck=step(start,"copy",0);
+assert.equal(copyCheck.awareness,start.awareness,"抄答案不得加觉察");
+assert.equal(copyCheck.planning,start.planning,"抄答案不得加规划");
+assert.equal(copyCheck.effectiveTurns,start.effectiveTurns,"抄答案不得计入有效学习");
+const planOnce=step(start,"plan",0,"study");
+const planRedraw=step(planOnce,"plan",0,"study");
+assert.equal(planRedraw.awareness,planOnce.awareness,"已有计划时反复空画新计划不得加觉察");
+assert.equal(planRedraw.planning,planOnce.planning,"已有计划时反复空画新计划不得加规划");
+assert.equal(planRedraw.effectiveTurns,planOnce.effectiveTurns,"写计划本身不得计入有效学习");
+// 连续空画 12 份计划不执行，认知仍必须停在 0 级
+let fakeBusy=planOnce;
+for(let k=0;k<12;k++){
+  if(inspectLife(fakeBusy).discovery) fakeBusy=step(fakeBusy,"discover",0);
+  fakeBusy=step(fakeBusy,"plan",k%3,"study");
+}
+assert.equal(inspectLife(fakeBusy).insight,0,"只画计划不执行不得提升认知层级");
+// P1-2 回归：高中剩1周、均分32、存在独立委托可升至>=33时，绝不能判定为 unrecoverable
+const borderline=structuredClone(seniorWeek3);
+borderline.school.used=content.stages[2].slots-1;
+borderline.stageSkills=[[15,15,15],[15,15,15],[11,11,8]];
+borderline.rusty=[false,false,false];
+borderline.completedEvents=[];borderline.index=0;
+assert.equal(inspectLife(borderline).ledger.currentAvg,32);
+assert.equal(inspectLife(borderline).ledger.unrecoverable,false,"存在合法独立委托达标路线时不得断言追不上");
+const afterComm=step(borderline,"challenge",0);
+assert.ok(inspectLife(afterComm).ledger.currentAvg>=33);
+// 中途退出游戏
+const midQuit=applyAction(seniorWeek3,{type:"quit"});
+assert.equal(midQuit.ok,true);assert.equal(midQuit.state.origin,null);assert.equal(midQuit.state.turn,0);
+
+// 5. 互动考卷、P1-1 单调性校验（提高能力全对不得降分）、模考正文不泄数、编程直接抬高模考数学分
+assert.equal(inspectLife(start).estimate,null);
+assert.equal(inspectLife(seniorPoor).estimate,null);
+assert.equal(inspectLife(seniorWeek3).estimate,null);
+const mocked=step(seniorWeek3,"mock");
+assert.ok(!/\d+\s*分/.test(last(mocked).description),"模考正文不应直接泄露原始数字分数");
+const snap=inspectLife(mocked).estimate;
+assert.ok(snap && snap.source==="mock" && snap.marks.length===3 && snap.marks.reduce((a,b)=>a+b,0)===snap.point);
+const afterStudy=step(mocked,"study",0,"reflect");
+assert.equal(inspectLife(afterStudy).estimate.point,snap.point);
+const expired=structuredClone(afterStudy);
+expired.school.used=snap.atUsed+content.learning.mockFreshWeeks+1;
+assert.equal(inspectLife(expired).estimate,null);
+// 编程直接显著提升数学实力与模考数学分值
+const noCode=structuredClone(seniorWeek3);noCode.school.hobbies=[0,0,0];noCode.stageSkills=[[6,10,10],[6,10,10],[4,6,6]];
+const fullCode=structuredClone(noCode);fullCode.school.hobbies=[0,100,0];
+assert.equal(Math.round((inspectLife(fullCode).level(0)-inspectLife(noCode).level(0))*10)/10,10);
+const mockNoCode=step(noCode,"mock"), mockFullCode=step(fullCode,"mock");
+assert.ok(mockFullCode.mockSnapshot.marks[0] > mockNoCode.mockSnapshot.marks[0],"满级编程应明显抬高模考数学分");
+assert.ok(mockFullCode.mockSnapshot.point >= mockNoCode.mockSnapshot.point);
+// P1-1 回归：同样零紧张、六题全对、固定随机值 0.5，提高基础能力绝不能导致分数倒挂
+let prevMonoScore=0;
+for(const base of [0,8,16,24,32,38]){
+  const probe=structuredClone(seniorWeek3);
+  probe.school.used=content.stages[2].slots;
+  probe.tension=0;probe.rusty=[false,false,false];probe.school.hobbies=[0,0,0];
+  probe.stageSkills=[[0,0,0],[0,0,0],[0,0,0]];
+  probe.legacyBonus=[base,base,base];
+  probe.skills=[base,base,base];
+  const paper=buildExamPaper(probe);
+  const res=applyAction(probe,{type:"exam",answers:paper.items.map(x=>x.answer)},()=>0.5);
+  assert.ok(res.event.exam.score>=prevMonoScore,`能力 ${base} 分数 ${res.event.exam.score} 不得低于更低能力分数 ${prevMonoScore}`);
+  prevMonoScore=res.event.exam.score;
+}
+// 考前那一刻仍给出一次考前主观预估
+const examHigh=structuredClone(seniorWeek3);
+examHigh.school.used=content.stages[2].slots;
+examHigh.stageSkills=[[18,18,18],[18,18,18],[14,14,14]];
+assert.equal(inspectLife(examHigh).estimate.source,"preExam");
+// 六档范围边界校验
+const expectedRanges=[[0.95,640,680],[0.8,600,639],[0.65,550,600],[0.5,490,550],[0.35,420,490],[0.1,300,420]];
+for(const [p,lo,hi] of expectedRanges){
+  const b=scoreBandFromPerf(p);
+  assert.equal(b.min,lo);assert.equal(b.max,hi);
+  assert.equal(rollBandScore(b,()=>0),lo);
+  assert.equal(rollBandScore(b,()=>0.9999),hi);
+}
+const easyPaper=buildExamPaper(examHigh);
+assert.ok(easyPaper.items.every(item=>item.tier==="easy"));
+const topExam=applyAction(examHigh,{type:"exam",answers:easyPaper.items.map(x=>x.answer)},()=>0.5);
+assert.ok(topExam.event.exam.score>=640 && topExam.event.exam.score<=680);
+assert.equal(topExam.event.exam.marks.reduce((a,b)=>a+b,0),topExam.event.exam.score);
+const offDay=applyAction(examHigh,{type:"exam",answers:easyPaper.items.map(x=>(x.answer+1)%4)},()=>0.5);
+assert.ok(offDay.event.exam.score>=300 && offDay.event.exam.score<=420);
+assert.equal(offDay.event.exam.status,"offDay");
+const examLow=structuredClone(seniorPoor);
+examLow.school.used=content.stages[2].slots;
+examLow.stageSkills=[[0,0,0],[0,0,0],[0,0,0]];
+const hardPaper=buildExamPaper(examLow);
+assert.ok(hardPaper.items.every(item=>item.tier==="hard"));
+const miracle=applyAction(examLow,{type:"exam",answers:hardPaper.items.map(x=>x.answer)},()=>0.5);
+assert.ok(miracle.event.exam.score>=550 && miracle.event.exam.score<=600);
+assert.equal(miracle.event.exam.status,"miracle");
+const report=buildGraduationReport(miracle.state);
+assert.equal(report.items.length,8);
+assert.ok(report.archetype && report.archetype.title && report.archetype.summary);
+assert.ok(Array.isArray(report.roasts) && report.roasts.length>=1);
+assert.ok(report.examTrail.length>=1);
+for(const item of report.items){
+  assert.ok(item.behavior && item.mindset && item.consequence);
+}
+assert.ok(report.thesis.includes("并不重要"));
+// 讽刺结局精准触发校验：纯做题家、熬夜战神
+const pureTestState=structuredClone(topExam.state);
+pureTestState.school.hobbies=[0,0,0];pureTestState.school.play=1;pureTestState.completedEvents=[];pureTestState.index=0;
+pureTestState.school.journal=Array.from({length:20},()=>({stage:2,kind:"study",subject:"数学",outcome:{feeling:"reflect"}}));
+const pureTestReport=buildGraduationReport(pureTestState);
+assert.equal(pureTestReport.archKey,"pureTestMachine","高分零兴趣零委托零玩耍应判定为纯种做题家");
+assert.ok(pureTestReport.roasts.some(r=>r.key==="pureTestMachine"));
+const nightOwlState=structuredClone(topExam.state);
+nightOwlState.school.hobbies=[40,0,0];
+nightOwlState.school.journal=[
+  {stage:2,kind:"play",outcome:{feeling:"sneakNight"}},
+  {stage:2,kind:"play",outcome:{feeling:"sneakNight"}},
+  {stage:2,kind:"play",outcome:{feeling:"schoolPhone"}}
+];
+const nightOwlReport=buildGraduationReport(nightOwlState);
+assert.equal(nightOwlReport.archKey,"nightOwl","多次熬夜偷玩应触发熬夜战神结局");
+assert.ok(nightOwlReport.roasts.some(r=>r.key==="nightOwl") && nightOwlReport.roasts.some(r=>r.key==="schoolPhone"));
+
+// 6. P1-3 回归：旧档无损迁移（[38,30,24] 与超上限旧档均不得吞掉积累）
+const legacy=structuredClone(seniorWeek3);
+delete legacy.stageSkills;delete legacy.legacyBonus;delete legacy.roteCount;delete legacy.planCount;delete legacy.completedEvents;
+legacy.skills=[38,30,24];legacy.index=2;legacy.rusty=[false,false,false];legacy.school.hobbies=[0,0,0];
+const migrated=loadLife(legacy);
+assert.equal(JSON.stringify(migrated.skills),JSON.stringify([38,30,24]));
+assert.equal(JSON.stringify(migrated.completedEvents),JSON.stringify([0,1]));
+assert.equal(JSON.stringify(migrated),JSON.stringify(loadLife(migrated)));
+const hugeLegacy=structuredClone(legacy);hugeLegacy.skills=[60,45,30];
+assert.equal(JSON.stringify(loadLife(hugeLegacy).skills),JSON.stringify([60,45,30]));
+
+// 7. P2-1 修复：四条典型成长路线走真实互动做题流程（传 answers）
+function simulateExamAnswers(s) {
+  const paper=buildExamPaper(s);
+  return paper.items.map((item,idx)=>{
+    if(item.tier==="easy") return item.answer;
+    if(item.tier==="medium") return idx%2===0 ? item.answer : (item.answer+1)%4;
+    return (item.answer+1)%4; // 难题按普通人看不懂处理
+  });
+}
+function runRoute(mode) {
+  let s=opened;
+  let highWeek3State=null;
+  let highWeek3Insight=null;
+  let highWeek3Effective=null;
+  for(let stage=0;stage<content.stages.length;stage++){
+    let free=0;
+    while(!inspectLife(s).examDue){
+      const v=inspectLife(s);
+      if(v.discovery){s=step(s,"discover",mode==="primaryPlay" && stage===0?1:0);continue;}
+      const weakest=content.skills.reduce((best,_,i)=>v.level(i)<v.level(best)?i:best,0);
+      const bestMethod=hasMethod(s,"reflect")?"reflect":hasMethod(s,"mentor")?"mentor":"rote";
+      if(mode==="slacker"){
+        if(stage<2) s=step(s,free%2===0?"play":"copy",free%2===0?undefined:weakest);
+        else if(v.playMode==="sneak") s=step(s,free%2===0?"play":"copy",free%2===0?undefined:weakest,free%2===0?"sneakNight":undefined);
+        else s=step(s,"copy",weakest);
+      }else if(mode==="primaryPlay" && stage===0){
+        s=step(s,"play");
+      }else if(mode==="roteOnly"){
+        if((s.fatigue>=content.learning.fatigueLimit || s.aversion>=content.learning.aversionBlock) && stage<2) s=step(s,"play");
+        else if(s.aversion>=content.learning.aversionBlock) s=step(s,"hobby",2);
+        else s=step(s,"study",weakest,"rote");
+      }else if(mode==="planAddict"){
+        if(free%2===0) s=step(s,"plan",weakest,"study");
+        else if(s.aversion>=content.learning.aversionBlock && !s.focus) s=step(s,"hobby",2);
+        else s=step(s,"study",weakest,bestMethod);
+      }else{
+        if(s.planCount<2) s=step(s,"plan",weakest,"study");
+        else if(v.inExamCrunch && s.aversion>=content.learning.aversionBlock) s=step(s,"hobby",2);
+        else if(v.inExamCrunch && !s.focus && v.weeks>=2) s=step(s,"plan",weakest,"study");
+        else if(v.inExamCrunch) s=step(s,"study",weakest,bestMethod);
+        else if(s.aversion>=content.learning.aversionWarn) s=step(s,"hobby",2);
+        else if(stage===0 && free%5===4) s=step(s,"play");
+        else if(s.fatigue>=content.learning.fatigueLimit && stage<2) s=step(s,"play");
+        else if(s.fatigue>=content.learning.fatigueLimit && stage===2) s=step(s,"hobby",2);
+        else if(!s.focus && stage>0 && v.weeks>=4) s=step(s,"plan",weakest,"study");
+        else s=step(s,"study",weakest,bestMethod);
+      }
+      if(stage===2 && s.school.used===content.learning.highRevealWeek){
+        const w3=inspectLife(s);
+        const l=w3.ledger;
+        highWeek3Insight=w3.insight;
+        highWeek3Effective=Math.round(s.effectiveTurns*10)/10;
+        highWeek3State=!l.unlocked?"hidden":l.unrecoverable?"unrecoverable":l.tight?"tight":"catchable";
+      }
+      free++;
+    }
+    const answers=simulateExamAnswers(s);
+    const examRes=applyAction(s,{type:"exam",answers},()=>0.5);
+    assert.ok(examRes.ok,examRes.reason);
+    s=examRes.state;
+  }
+  const v=inspectLife(s);
+  const rep=buildGraduationReport(s);
+  return {
+    avgSkill:Math.round((v.level(0)+v.level(1)+v.level(2))/3*10)/10,
+    highWeek3State,
+    highWeek3Insight,
+    highWeek3Effective,
+    finalInsight:v.insight,
+    awareness:Math.round(s.awareness*10)/10,
+    planning:Math.round(s.planning*10)/10,
+    effectiveTurns:Math.round(s.effectiveTurns*10)/10,
+    archKey:rep.archKey,
+    title:rep.archetype.title,
+    roasts:rep.roasts.map(r=>r.key),
+    exams:s.school.exams.map(e=>e.score)
+  };
+}
+const routes={
+  balancedSmart:runRoute("balancedSmart"),
+  primaryPlay:runRoute("primaryPlay"),
+  roteOnly:runRoute("roteOnly"),
+  planAddict:runRoute("planAddict"),
+  slacker:runRoute("slacker")
+};
+console.log("五条路线（真实互动做题+认知门槛+讽刺结局）实测对照：",JSON.stringify(routes,null,2));
+assert.equal(routes.balancedSmart.highWeek3State,"catchable","均衡会学的路线应进入高认知并可冲击第一梯队");
+assert.equal(routes.balancedSmart.highWeek3Insight,3,"均衡会学的路线到高中第3周应达到高认知");
+assert.notEqual(routes.primaryPlay.highWeek3State,"catchable","小学全玩到高中第3周应显著吃力、无望或尚未看清底账");
+assert.ok(routes.primaryPlay.roasts.includes("clearEyedDoom"),"小学全玩后期清醒路线应触发「最残忍的清醒」讽刺诊断");
+assert.ok(routes.roteOnly.finalInsight < 3 && routes.roteOnly.highWeek3State==="hidden","纯埋头死学路线不应轻易达到高认知");
+assert.equal(routes.roteOnly.archKey,"roteGrinder","纯埋头死学应触发自我感动死学讽刺原型");
+assert.equal(routes.planAddict.archKey,"planCollector","计划成瘾路线应触发手账自律讽刺原型");
+assert.ok(routes.planAddict.roasts.includes("planArtist"),"计划成瘾路线应附带手账自律诊断");
+assert.equal(routes.slacker.finalInsight,0,"纯摸鱼抄作业路线应始终停在最低认知");
+assert.equal(routes.slacker.highWeek3State,"hidden","纯摸鱼路线不得看到高中能力底账");
+assert.ok(routes.slacker.roasts.includes("playAddict") && routes.slacker.roasts.includes("copyKing") && routes.slacker.roasts.includes("nightOwl"),"摆烂熬夜路线应同时被点名爱玩、抄答案与熬夜");
+assert.ok(routes.balancedSmart.exams[2] > routes.primaryPlay.exams[2],"均衡路线互动高考分应高于小学全玩路线");
+assert.ok(routes.balancedSmart.exams[2] > routes.roteOnly.exams[2],"均衡路线互动高考分应高于死学习路线");
+assert.ok(routes.balancedSmart.avgSkill > routes.planAddict.avgSkill,"光写计划不执行应落后于均衡执行");
+console.log("通过：三段加权、学法解锁、计划快感陷阱、初中排名、高中第3周底账、严控认知门槛、讽刺结局、互动考卷与五路线平衡。");
+if(process.argv[2]==="--export") {
+  if(!process.argv[3]) throw Error("请指定新的 JSON 文件路径。");
+  writeFileSync(process.argv[3],JSON.stringify(content,null,2)+"\n",{flag:"wx"});
+  console.log("已导出内容配置："+process.argv[3]);
+}

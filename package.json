@@ -1,0 +1,17 @@
+{
+  "name": "sim-life-hoshino",
+  "version": "1.0.0",
+  "private": true,
+  "description": "模拟人生？！——十二年成长手记",
+  "scripts": {
+    "check": "node tools/check.mjs",
+    "bundle": "node tools/bundle.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0"
+  }
+}
