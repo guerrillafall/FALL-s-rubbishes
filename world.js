@@ -27,19 +27,19 @@ const WORLD = {
 };
 const stages = [
   {
-    name:"小学",slots:24,pace:1,weight:0.6,cap:20,exam:"小学毕业考",difficulty:4,knee:15,ceiling:20,allowPlay:true,
+    name:"小学",slots:24,pace:1,weight:0.6,legacyCap:20,exam:"小学毕业考",difficulty:4,knee:15,allowPlay:true,
     aversionRate:1,crunchTick:1.2,
     story:"操场上的粉笔格子一直画到树荫里。大人们总笑着说，小学只要玩就好，以后的事以后再说。",
     banner:"操场外头风正好，大人总说，小学只要玩就好。"
   },
   {
-    name:"初中",slots:16,pace:0.72,weight:0.8,cap:22,exam:"中考",difficulty:10,knee:16,ceiling:22,allowPlay:true,
+    name:"初中",slots:16,pace:0.72,weight:0.8,legacyCap:22,exam:"中考",difficulty:10,knee:16,allowPlay:true,
     aversionRate:1.25,crunchTick:1.8,
     story:"课表一下子排满了。早读、晚练、月考排名轮番逼近，突然觉得以前慢悠悠晃掉的时间有点追不回来了。",
     banner:"早读、月考和倒计时挤在同一张课表上，周围的人都在往前赶。"
   },
   {
-    name:"高中",slots:18,pace:0.35,weight:1.0,cap:20,exam:"高考",difficulty:18,knee:15,ceiling:20,allowPlay:false,
+    name:"高中",slots:18,pace:0.35,weight:1.0,legacyCap:20,exam:"高考",difficulty:18,knee:15,allowPlay:false,
     aversionRate:1.65,crunchTick:2.5,
     story:"黑板右上角的倒计时一天天往下掉。十八周漫长得像看不到头，高中全面禁止娱乐，每周熬完进度条却只往前挪了一小格。",
     banner:"高中已全面禁止娱乐。漫长的十八周冲刺里，每一分提升都来得极慢。"
@@ -47,7 +47,7 @@ const stages = [
 ];
 const interests = [
   {name:"绘画",scene:"把窗边同一片叶子的三种阴影画进速写本。",unlock:1,skill:2,directDivisor:25,aversionHeal:3.5,tensionHeal:2,art:"",sceneKey:"paint"},
-  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,transferDivisor:22,directDivisor:10,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
+  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,transferDivisor:25,directDivisor:14,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
   {name:"音乐",scene:"和同桌把总是错开的那一小节合奏完整。",aversionHeal:4.5,tensionHeal:2.5,art:"",sceneKey:"music"}
 ];
 const discoveries = [
@@ -63,6 +63,76 @@ const balance = {
   startCredits:3, talentStart:3, baseStudy:4, talentStudy:6, dutyCredits:2,
   hobbyStep:20, hobbyCap:100, hobbyWeight:0.8, transferDivisor:50,
   examRatios:[0.4,0.6,0.8,1,1.2], questionPoints:50, examQuestionsPerSkill:2, interactiveQuestionPoints:125
+};
+
+// 每个行动段的贡献为 0～1。全部完成时，沿用原版学习一周的结算。
+const studyWeek = {
+  enabled:true,
+  parts:3,
+  videoHabit:{cap:4,activityGain:1.2,beatGain:0.9,longBeatGain:1.2,unusedWeekDecay:0.3,detoxDecay:0.8,moreAt:2,lockAt:3.4,studyPenalty:0.25,sleepTemptationAt:2},
+  homework:{fromStage:1,threshold:3,habitFactor:1,aversionFactor:0.25,sleepDebtFactor:2},
+  classroom:{
+    perSubject:[0.05,0.1,0.15], middleSelfStudy:1.0,
+    playFactor:[0.6,0.4,0.4], videoPenalty:0.40
+  },
+  aheadAt:[10,22],
+  primaryChoice:{
+    homeHint:"回到家就能歇一会儿。作业还有时间。",
+    outHint:"「还差一个人，你今天来不来？」他们就在楼下，现在过去还赶得上开场。",
+    studyHint:"书随时都能翻开。可等写完，操场上大概已经散场了。"
+  },
+  socialActions:{
+    study:{mentor:"study"},
+    teach:{"*":"study"},
+    play:{ball:"play"}
+  },
+  events:[
+    {id:"pressure",slot:2,title:"学习卡住了",story:"要不要先缓一下，再回到手头的题？",minTension:4.5,interval:2,
+      choices:[
+        {id:"push",label:"继续做题",summary:"顶着压力继续学",quality:1,tension:1},
+        {id:"pause",label:"先停一会儿",summary:"缓过来以后，继续做了一部分",quality:0.5,tension:-2}
+      ]},
+    {id:"invite",slot:2,title:"朋友来约你",story:"有朋友邀你一起去看电影。",
+      circle:"play",minCircle:2,interval:4,playModes:["full"],
+      choices:[
+        {id:"decline",label:"留在这里学习",summary:"婉拒邀约，照计划学习",quality:1},
+        {id:"join",label:"一起去看电影",summary:"赴约看电影",quality:0,tension:-1,contact:"play"}
+      ]},
+    {id:"peer",slot:2,title:"有人愿意一起学",story:"学习圈的同学来找你讨论这门课。",
+      circle:"study",minCircle:2,interval:4,offset:2,
+      choices:[
+        {id:"join",label:"一起讨论",summary:"和同学讨论了这一段的内容",quality:1,contact:"study",tension:-0.6},
+        {id:"solo",label:"先按自己的方法学",summary:"照计划独立练习",quality:1}
+      ]},
+    {id:"video",slot:0,title:"想看一会儿短视频",story:"题目还摊在面前，手机就在手边。",
+      lockedStory:"刷短视频已经刷成了肌肉记忆——手刚摸到手机就停不下来，这一段根本静不下心写题。看来得先离开书桌，去画画、听音乐、出门散心或接社团委托缓一两周，把这股瘾先戒掉一点才行。",
+      minHabit:0.6,interval:2,offset:1,lockToVideo:true,
+      choices:[
+        {id:"putAway",label:"把手机收起来",summary:"收起手机，接着练习",quality:1},
+        {id:"watch",label:"先刷一会儿",summary:"原定的学习时间花在了短视频上",quality:0,watchedVideo:true},
+        {id:"watchLater",label:"把作业往后挪，继续刷",summary:"继续刷视频，作业留到后面",quality:0,watchedVideo:true,habitMore:true}
+      ]},
+    {id:"homework",slot:1,title:"作业还没交",story:"可以接着自己写，也可以先把答案填满。",homework:true,interval:2,
+      choices:[
+        {id:"write",label:"自己写",summary:"独立完成了这一段的作业",quality:1},
+        {id:"copy",label:"抄答案先交上去",summary:"抄完了答案，没有练这部分内容",quality:0,copied:true},
+        {id:"videoCopy",label:"先刷短视频，回来抄答案",summary:"刷了视频，再抄答案交差",quality:0,watchedVideo:true,copied:true,minHabit:0.6}
+      ]},
+    {id:"primaryEffort",slot:1,title:"例题翻到下一页",story:"照着例题的时候好像都会。盖住答案，第一步却想不起来。窗外有人喊：「就等你了。」",
+      stage:0,method:"rote",beforeExamCrunch:true,firstStudies:2,
+      choices:[
+        {id:"retry",label:"盖住例题，把第一步重新算出来",summary:"多试了一遍，弄明白了卡住的步骤",quality:1},
+        {id:"pattern",label:"先照例题做完",summary:"照着例题做完了，自己还没完全想通",quality:0.5},
+        {id:"friends",label:"合上本子，去找他们",summary:"留着这道题，赶上了和朋友的一局",quality:0,contact:"play"}
+      ]}
+  ],
+  text:{
+    blocked:"先处理好本周的安排。",
+    stale:"这段安排已经变了，请按当前选项继续。",
+    quiet:"按计划学习",
+    none:"原本安排的课余学习这一周没有推进。",
+    classroom:"课堂上讲过的内容，也计入了这一周。"
+  }
 };
 const playScenes = ["在操场踢到门卫来收球，大家约好明天再来。","在石阶上打了一场纸飞机比赛。","和朋友躲进树荫，编了一本谁也看不懂的暗号册。"];
 const playCategories = [
@@ -143,14 +213,14 @@ const insightRules = {
   certain:"这件事我很有把握，一定能完成。"
 };
 const learning = {
-  overflow:0.3, rustyFactor:0.88, fatigueLimit:3, tiredFactor:0.5, hobbyRest:2,
+  overflow:0.3, rustyFactor:0.88, fatigueLimit:3, tiredFactor:0.55, hobbyRest:2,
   reviewGain:3, reviewAwareness:2.2, planUses:3, planFactor:1.5, planInsight:1.5, planDoneInsight:1,
   examInsight:0.5, practiceBands:[10,22], pass:0.6, excellent:0.85, deepInterest:0.8,
   teachPrimary:3.5, teachSecondary:1, teachAwareness:2, teachFatigue:0.5,
   easyRatio:1.45, mediumRatio:0.85,
   highRevealWeek:3, topTierSkill:33, roteUnlockMentor:4, roteUnlockReflect:7, mockFreshWeeks:2,
   highSeniorWeek:12, finalSprintWeeks:4, finalSprintFactor:1.25,
-  sleepDebtWeeks:2, sleepDebtFactor:0.75, stayUpErode:0.3,
+  sleepDebtWeeks:2, sleepDebtFactor:0.65, stayUpErode:0.3,
   aversionMax:10, aversionWarn:5, aversionBlock:8,
   tensionWindow:3, tensionMax:10, tensionPenaltyStep:0.045
 };
@@ -170,6 +240,11 @@ const studyMethods = [
     id:"reflect", name:"总结经验方法", base:4.8, talentAdd:1.6, fatigue:0.6, awareness:1.8, effective:1,
     unlockPlan:2, unlockRote:7,
     desc:"合上{skill}练习册，自己按题型拆了一遍错因与思路，把零散的解法串成了套路。",
+    feeling:"reflect"
+  },
+  {
+    id:"ahead",name:"自学下一学段内容",base:4.8,talentAdd:1.6,fatigue:0.9,awareness:1.8,effective:1,
+    desc:"顺着已经打牢的{skill}底子，提前翻开下一学段的课本啃下了几道新章节。",
     feeling:"reflect"
   }
 ];

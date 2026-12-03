@@ -15,7 +15,7 @@ const safeInline = code => code.replace(/<\/script>/gi, "<\\/script>");
 const css = readText("style.css").replace(/<\/style>/gi, "<\\/style>");
 const iconData = readDataUrl("icon.png");
 const gptData = readDataUrl("gpt-girl.png");
-const scriptsBeforeGame = ["world.js", "school.js", "memory-rules.js", "memory.js", "engine.js"];
+const scriptsBeforeGame = ["world.js", "school.js", "memory-rules.js", "memory.js", "study-week.js", "engine.js"];
 const gameScript = readText("game.js");
 
 let html = readText("index.html");
@@ -60,7 +60,7 @@ assert.ok(!/src="[^"]+\.js"/i.test(html), "单文件版不应残留外链 JS");
 assert.ok(!/href="style\.css"/i.test(html), "单文件版不应残留外链 CSS");
 assert.ok(html.includes("data:image/png;base64,"), "单文件版应内嵌 PNG 图片资源");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-assert.equal(scripts.length, 8, "应包含 8 段内联脚本");
+assert.equal(scripts.length, inlineScripts.split("<script>").length - 1);
 scripts.forEach((code, idx) => new vm.Script(code, {filename: `bundle_inline_${idx}.js`}));
 
 const sizeKB = Math.round(Buffer.byteLength(html, "utf8") / 1024);

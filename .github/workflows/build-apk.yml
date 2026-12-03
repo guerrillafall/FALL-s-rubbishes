@@ -32,7 +32,7 @@ jobs:
         run: |
           rm -rf www
           mkdir -p www
-          cp index.html style.css world.js school.js memory-rules.js memory.js engine.js game.js icon.png gpt-girl.png manifest.json sw.js www/
+          cp index.html style.css world.js school.js memory-rules.js memory.js study-week.js engine.js game.js icon.png gpt-girl.png manifest.json sw.js www/
 
       - name: Install Capacitor & create Android project
         run: |

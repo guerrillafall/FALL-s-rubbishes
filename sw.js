@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "sim-life-v1";
+const CACHE = "sim-life-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,7 @@ const ASSETS = [
   "./school.js",
   "./memory-rules.js",
   "./memory.js",
-  "./engine.js",
+  "./study-week.js", "./engine.js",
   "./game.js",
   "./icon.png",
   "./gpt-girl.png",

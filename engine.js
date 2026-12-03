@@ -1,6 +1,7 @@
 "use strict";
 // 规则层只读入内容、存档、行动和随机数，不访问浏览器。
 const round1 = value => Math.round(value * 10) / 10;
+const round2 = value => Math.round(value * 100) / 100;
 const odds = (power, limit) => Math.max(0, Math.min(1, power / limit - 1));
 const examMax = () => WORLD.skills.length * balance.examRatios.length * balance.questionPoints;
 
@@ -37,6 +38,7 @@ function newLife() {
     origin:null, awareness:0, planning:0, feelingSeed:0,
     contentVersion:9, learningVersion:8, fatigue:0, sleepDebt:0, aversion:0, playStreak:0, tension:0,
     effectiveTurns:0,
+    pendingStudyWeek:null, circles:{study:0,play:0}, videoHabit:0,
     rusty:WORLD.skills.map(()=>false),
     practiceTiers:WORLD.skills.map(()=>0), completedEvents:[], copied:0,
     roteCount:0, planCount:0, emptyPlans:0, mockSnapshot:null,
@@ -50,6 +52,11 @@ function loadLife(saved) {
   const fresh = newLife();
   if (!saved || !Array.isArray(saved.skills)) return fresh;
   const life = Object.assign(fresh,structuredClone(saved));
+  life.circles={study:saved.circles?.study ?? 0,play:saved.circles?.play ?? 0};
+  if(life.pendingStudyWeek){
+    life.pendingStudyWeek.parts??=life.pendingStudyWeek.rolls?.length ?? studyWeek.parts;
+    delete life.pendingStudyWeek.rolls;
+  }
   if(!saved.contentVersion && saved.index>=4 && saved.extras?.length){
     life.index+=2;
     if(life.mistake?.eventIndex>=4)life.mistake.eventIndex+=2;
@@ -65,9 +72,9 @@ function loadLife(saved) {
       let remaining=round1(Math.max(0,Number(saved.skills?.[ki] ?? 0)));
       for(let si=0;si<=curStage && remaining>0;si++){
         const w=stages[si].weight || 1;
-        const maxWeighted=round1(stages[si].cap*w);
+        const maxWeighted=round1(stages[si].legacyCap*w);
         const alloc=Math.min(remaining,maxWeighted);
-        const raw=round1(Math.min(stages[si].cap,alloc/w));
+        const raw=round1(Math.min(stages[si].legacyCap,alloc/w));
         empty[si][ki]=raw;
         remaining=round1(remaining-raw*w);
       }
@@ -123,8 +130,10 @@ function loadLife(saved) {
 
 function depthGain(depth,amount,stage) {
   const full=Math.min(amount,Math.max(0,stage.knee-depth));
-  const room=Math.max(0,stage.ceiling-depth);
-  return round1(Math.min(room,full+(amount-full)*learning.overflow));
+  return amount>0?Math.max(0.1,round1(full+(amount-full)*learning.overflow)):0;
+}
+function fatigueEfficiency(fatigue) {
+  return 1-Math.min(1,fatigue/learning.fatigueLimit)*(1-learning.tiredFactor);
 }
 function followsPlan(save,type,index) {
   return save.focus?.type===type && save.focus.index===index;
@@ -255,10 +264,7 @@ function highLedger(save, view) {
     const hobby = directHobbyBonus(save, i);
     const hobbyName = interests.find(x => x.skill === i)?.name || "";
     const total = view.level(i);
-    const room = Math.max(0, stages[2].cap - (save.stageSkills[2]?.[i] ?? 0));
-    const maxDirectHobby = interests.reduce((sum, item) => item.skill === i && item.directDivisor ? sum + balance.hobbyCap / item.directDivisor : sum, 0);
-    const absMax = round1(p + m + stages[2].cap * stages[2].weight + legacy + maxDirectHobby + (i === save.talent ? balance.talentStart : 0));
-    return {name, primary:p, middle:m, high:h, legacy, hobby, hobbyName, total, room, absMax};
+    return {name, primary:p, middle:m, high:h, legacy, hobby, hobbyName, total};
   });
   const remainingWeeks = s.stage === 2 ? Math.max(0, stages[2].slots - s.used) : 0;
   const remainingDiscoveries = s.stage === 2 ? discoveries.filter(d => d.stage === 2 && d.at >= s.used) : [];
@@ -272,24 +278,60 @@ function highLedger(save, view) {
   }, 0);
   const rustyRecovery = WORLD.skills.reduce((sum, _, i) =>
     sum + (save.rusty?.[i] ? weightedSkill(save, i) * (1 - learning.rustyFactor) : 0), 0);
-  const bestMethodBase = Math.max(...studyMethods.filter(m => !m.origin || m.origin === save.origin).map(m => m.base + m.talentAdd));
-  const maxTransfer = Math.max(0, ...WORLD.skills.map((_, i) =>
-    interests.reduce((sum, item) => item.skill === i ? sum + balance.hobbyCap / (item.transferDivisor || balance.transferDivisor) : sum, 0)
-  ));
-  const bestStudyWeek = (bestMethodBase * stages[2].pace + maxTransfer) * learning.finalSprintFactor * learning.planFactor + learning.reviewGain;
-  const bestHobbyWeek = Math.max(0, ...interests.filter(item => item.directDivisor).map(item => (balance.hobbyStep * learning.planFactor) / item.directDivisor));
-  const bestCommWeek = view.event ? (Math.max(...view.aids.map(a => a.aid.gain)) + learning.reviewGain) : 0;
-  const bestTeachWeek = (learning.teachPrimary + learning.teachSecondary) * stages[2].pace + learning.reviewGain;
-  const maxPerFreeWeek = Math.max(bestStudyWeek, bestHobbyWeek, bestCommWeek, bestTeachWeek, 2);
+  const allEvents = WORLD.events.concat(save.extras || []);
+  const completedSet = new Set(save.completedEvents ?? Array.from({length: save.index ?? 0}, (_, idx) => idx));
+  const openEventSkills = new Set(
+    allEvents.filter((e, idx) => !completedSet.has(idx) && (e.minStage ?? 0) <= 2).map(e => e.skill)
+  );
+  const maxAidGain = view.aids.length ? Math.max(...view.aids.map(a => a.aid.gain)) * (0.4 + 0.6 * stages[2].pace) : 0;
+  const bestMethodBase = i => Math.max(...studyMethods.filter(m => !m.origin || m.origin === save.origin).map(m => m.base + (i === save.talent ? m.talentAdd : 0)));
+  const simStage2 = WORLD.skills.map((_, i) => save.stageSkills[2]?.[i] ?? 0);
+  const simHobbies = interests.map((_, j) => s.hobbies[j] ?? 0);
+  const sprintCount = Math.min(freeWeeks, learning.finalSprintWeeks);
+  let freeUpper = 0;
+  for (let w = 0; w < freeWeeks; w++) {
+    const sprint = w >= freeWeeks - sprintCount ? learning.finalSprintFactor : 1;
+    let bestDelta = 0, bestType = "none", bestIdx = 0, bestRawDelta = 0;
+    for (let i = 0; i < WORLD.skills.length; i++) {
+      const maxTransfer = interests.reduce((sum, item, j) => {
+        if (item.skill !== i) return sum;
+        const maxH = Math.min(balance.hobbyCap, simHobbies[j] + (freeWeeks - w) * balance.hobbyStep * learning.planFactor);
+        return sum + maxH / (item.transferDivisor || balance.transferDivisor);
+      }, 0);
+      const studyRaw = (bestMethodBase(i) * stages[2].pace + maxTransfer) * sprint * learning.planFactor + (w === 0 && save.mistake?.skill === i ? learning.reviewGain : 0);
+      const studyGain = depthGain(simStage2[i], studyRaw, stages[2]);
+      if (studyGain > bestDelta) { bestDelta = studyGain; bestType = "stage"; bestIdx = i; bestRawDelta = studyGain; }
+      const teachPrimaryGain = depthGain(simStage2[i], learning.teachPrimary * stages[2].pace + (w === 0 && save.mistake?.skill === i ? learning.reviewGain : 0), stages[2]);
+      const teachSecGain = depthGain(simStage2[1] + (i === 1 ? teachPrimaryGain : 0), learning.teachSecondary * stages[2].pace, stages[2]);
+      if (teachPrimaryGain + teachSecGain > bestDelta) { bestDelta = teachPrimaryGain + teachSecGain; bestType = "teach"; bestIdx = i; bestRawDelta = teachPrimaryGain; }
+      if (openEventSkills.has(i) && maxAidGain > 0) {
+        const commRaw = maxAidGain + ((w > 0 || save.mistake?.skill === i) ? learning.reviewGain : 0);
+        const commGain = depthGain(simStage2[i], commRaw, stages[2]);
+        if (commGain > bestDelta) { bestDelta = commGain; bestType = "stage"; bestIdx = i; bestRawDelta = commGain; }
+      }
+    }
+    for (let j = 0; j < interests.length; j++) {
+      const item = interests[j];
+      if (!item.directDivisor || simHobbies[j] >= balance.hobbyCap) continue;
+      const addH = Math.min(balance.hobbyCap - simHobbies[j], balance.hobbyStep * learning.planFactor);
+      const hobbyGain = addH / item.directDivisor;
+      if (hobbyGain > bestDelta) { bestDelta = hobbyGain; bestType = "hobby"; bestIdx = j; bestRawDelta = addH; }
+    }
+    if (bestType === "stage") simStage2[bestIdx] = round1(simStage2[bestIdx] + bestRawDelta);
+    else if (bestType === "teach") {
+      simStage2[bestIdx] = round1(simStage2[bestIdx] + bestRawDelta);
+      simStage2[1] = round1(simStage2[1] + (bestDelta - bestRawDelta));
+    } else if (bestType === "hobby") simHobbies[bestIdx] = Math.min(balance.hobbyCap, simHobbies[bestIdx] + bestRawDelta);
+    freeUpper += bestDelta;
+  }
 
   const currentSum = rows.reduce((a, r) => a + r.total, 0);
-  const absMaxSum = rows.reduce((a, r) => a + r.absMax, 0);
-  const timeMaxSum = currentSum + rustyRecovery + discoveryUpper + freeWeeks * maxPerFreeWeek;
-  const provenMaxSum = Math.min(absMaxSum, timeMaxSum);
+  const classroomUpper = remainingWeeks * studyWeek.classroom.perSubject[2] * WORLD.skills.length;
+  const provenMaxSum = currentSum + rustyRecovery + discoveryUpper + freeUpper + classroomUpper;
   const targetSum = learning.topTierSkill * WORLD.skills.length;
   // 只有数学上严格不存在任何合法达标路径时，才断言 unrecoverable（已经追不上）。
   const unrecoverable = provenMaxSum < targetSum - 1e-6;
-  const tight = !unrecoverable && (currentSum + Math.min(freeWeeks * 2.2 + discoveryUpper, rows.reduce((a, r) => a + r.room, 0)) < targetSum);
+  const tight = !unrecoverable && currentSum + freeWeeks * 2.2 + discoveryUpper + classroomUpper < targetSum;
   return {
     unlocked,
     numeric: view.insight >= 3 || !view.stage,
@@ -323,17 +365,23 @@ function inspectLife(save) {
   };
   function lessonGain(i, methodId="rote") {
     const method = studyMethods.find(m=>m.id===methodId) || studyMethods[0];
+    const isAhead = methodId === "ahead" && Boolean(stages[s.stage + 1]);
+    const targetStageIdx = isAhead ? s.stage + 1 : s.stage;
+    const targetStage = stages[targetStageIdx];
     const base = method.base + (i === save.talent ? method.talentAdd : 0);
     const boost = methodId==="rote" ? 0 : interests.reduce((sum,h,j)=>sum+(h.skill===i ? hobbyBoost(j) : 0),0);
-    const tiredFactor = save.fatigue>=learning.fatigueLimit?learning.tiredFactor:1;
+    const tiredFactor = fatigueEfficiency(save.fatigue);
     const sleepFactor = (save.sleepDebt||0)>0 ? learning.sleepDebtFactor : 1;
     const sprintNow = s.stage===2 && Math.max(0,stage.slots-s.used)<=learning.finalSprintWeeks && Math.max(0,stage.slots-s.used)>0;
     const avFactor = !sprintNow && (save.aversion||0)>=learning.aversionWarn && !followsPlan(save,"study",i) ? 0.72 : 1;
     const sprintFactor = sprintNow ? learning.finalSprintFactor : 1;
-    const efficient=(base*stage.pace+boost)*tiredFactor*sleepFactor*avFactor*sprintFactor;
-    const planned=efficient*(followsPlan(save,"study",i)?learning.planFactor:1);
-    const curStageVal=save.stageSkills[s.stage]?.[i] ?? 0;
-    return depthGain(curStageVal,planned+(save.mistake?.skill===i?learning.reviewGain:0),stage);
+    const classroomFactor=s.stage===1?studyWeek.classroom.middleSelfStudy:1;
+    const habitFactor=1-(save.videoHabit/studyWeek.videoHabit.cap)*studyWeek.videoHabit.studyPenalty;
+    const efficient=(base*targetStage.pace+boost)*tiredFactor*sleepFactor*avFactor*sprintFactor*classroomFactor*habitFactor;
+    const planMult=followsPlan(save,"study",i)?(save.focus?.hollow?1.15:learning.planFactor):1;
+    const planned=efficient*planMult;
+    const curStageVal=save.stageSkills[targetStageIdx]?.[i] ?? 0;
+    return depthGain(curStageVal,planned+(save.mistake?.skill===i?learning.reviewGain:0),targetStage);
   }
   function challengeOdds(aid) {
     const event = activeEvent;
@@ -488,7 +536,7 @@ function buildGraduationReport(save) {
   const reflectUses=journal.filter(e=>e.outcome?.feeling==="reflect").length;
   const stayUpUses=journal.filter(e=>e.outcome?.feeling==="sneakNight").length;
   const phoneUses=journal.filter(e=>e.outcome?.feeling==="schoolPhone").length;
-  const videoUses=journal.filter(e=>e.outcome?.feeling==="playVideo").length;
+  const videoUses=journal.reduce((sum,e)=>sum+(e.videoSessions ?? Number(e.outcome?.feeling==="playVideo")),0);
   const emptyPlanUses=save.emptyPlans!==undefined
     ? (save.emptyPlans || 0)
     : journal.filter(e=>e.kind==="plan" && e.outcome?.feeling==="planAddict").length;
@@ -556,7 +604,7 @@ function buildGraduationReport(save) {
     const hName=interests.find(x=>x.skill===i)?.name || "";
     const gkMark=s.exams.at(-1)?.marks?.[i] ?? 0;
     const studyCnt=journal.filter(e=>e.kind==="study" && e.subject===name).length;
-    const copyCnt=journal.filter(e=>e.kind==="copy" && e.subject===name).length;
+    const copyCnt=journal.filter(e=>(e.kind==="copy" || e.homeworkCopied) && e.subject===name).length;
     const behavior=`三学段底子构成：小学 ${p}（×0.6）+ 初中 ${m}（×0.8）+ 高中 ${h}（×1.0）`
       +(hb>0?` + ${hName}直接加成 ${hb}`:"")
       +`；全程共专题学习 ${studyCnt} 次`
@@ -641,7 +689,27 @@ function buildGraduationReport(save) {
   return {score,archetype,archKey,roasts,examTrail,items,thesis:graduationReflections.coreThesis};
 }
 
-function applyAction(save, action, random = Math.random) {
+function studyActionError(save,view,action) {
+  if (!view.free) return "当前时段不能执行这个行动。";
+  if (!Number.isInteger(action.index) || !WORLD.skills[action.index]) return "未知学科。";
+  if (!canStudyMethod(save,action.index,action.id || "rote")) return "还没摸索出这种学习方法。";
+  if (view.aversionBlocked(action.index)) return aversionLines.block;
+  return "";
+}
+
+function canStudyMethod(save,skill,id) {
+  if(id!=="ahead")return hasMethod(save,id);
+  const threshold=studyWeek.aheadAt[save.school.stage];
+  return hasMethod(save,"reflect") && threshold!==undefined && Boolean(stages[save.school.stage+1]) && weightedSkill(save,skill)>=threshold;
+}
+
+function applyAction(save,action,random=Math.random) {
+  if (action.type==="beginStudyWeek" || action.type==="resolveStudyBeat") return applyStudyWeek(save,action,random);
+  if (save.pendingStudyWeek && action.type!=="quit") return {ok:false,state:save,reason:studyWeek.text.blocked};
+  return settleLifeAction(save,action,random);
+}
+
+function settleLifeAction(save, action, random, week = null) {
   const view = inspectLife(save);
   const reject = reason => ({ok:false, state:save, reason});
   const next = structuredClone(save), s = next.school;
@@ -722,7 +790,7 @@ function applyAction(save, action, random = Math.random) {
   function learn(skill,amount) {
     const st=s.stage;
     const cur=next.stageSkills[st][skill];
-    next.stageSkills[st][skill]=round1(cur+depthGain(cur,amount,view.stage));
+    next.stageSkills[st][skill]=round2(cur+depthGain(cur,amount,view.stage));
     next.skills[skill]=weightedSkill(next,skill);
   }
   function erodeSkills(amount) {
@@ -732,8 +800,8 @@ function applyAction(save, action, random = Math.random) {
         const cur=next.stageSkills[si][k];
         if(cur<=0)continue;
         const drop=Math.min(cur,left);
-        next.stageSkills[si][k]=round1(cur-drop);
-        left=round1(left-drop);
+        next.stageSkills[si][k]=round2(cur-drop);
+        left=round2(left-drop);
       }
       next.skills[k]=weightedSkill(next,k);
     });
@@ -757,17 +825,25 @@ function applyAction(save, action, random = Math.random) {
       break;
     }
     case "study": {
-      if (!valid(WORLD.skills)) return reject("未知学科。");
+      const error=studyActionError(save,view,action);
+      if(error)return reject(error);
       studyMethod=action.id || "rote";
-      if (!hasMethod(save,studyMethod)) return reject("还没摸索出这种学习方法。");
-      if (!view.finalSprint && (save.aversion||0)>=learning.aversionBlock && !followsPlan(save,"study",i)) return reject(aversionLines.block);
       const mObj=studyMethods.find(m=>m.id===studyMethod);
-      const gain=view.lessonGain(i,studyMethod);
+      const coverage=week?.coverage ?? 1;
+      const isAhead=studyMethod==="ahead" && Boolean(stages[s.stage+1]);
+      const targetStageIdx=isAhead?s.stage+1:s.stage;
+      subject=WORLD.skills[i];
+      title=(isAhead?"自学"+stages[targetStageIdx].name+"内容":mObj.name)+" · "+subject;
+      if (coverage===0) {
+        kind="studyInterrupted";
+        description=studyWeek.text.none;
+        break;
+      }
+      const gain=round1((week?.gain ?? view.lessonGain(i,studyMethod))*coverage);
       recall(i);
       if(save.mistake?.skill===i)review();
-      next.stageSkills[s.stage][i]=round1(next.stageSkills[s.stage][i]+gain);
+      next.stageSkills[targetStageIdx][i]=round2(next.stageSkills[targetStageIdx][i]+gain);
       next.skills[i]=weightedSkill(next,i);
-      subject=WORLD.skills[i];
       if(s.stage<2)next.skillStudied[i]=(next.skillStudied[i]||0)+1;
       if(studyMethod==="rote")next.roteCount=(next.roteCount||0)+1;
       next.playStreak=0;
@@ -793,7 +869,6 @@ function applyAction(save, action, random = Math.random) {
           feedback.push("tensionDown");
         }
       }
-      title=mObj.name+" · "+subject;
       description=mObj.desc.replace("{skill}",subject);
       const effective=inspectLife(next).level(i);
       const prevBand=save.practiceTiers?.[i] ?? 0;
@@ -803,9 +878,9 @@ function applyAction(save, action, random = Math.random) {
         brokeThrough=true;
         if(learningText.practice[i]?.[band-1])feedback.push({skill:i,tier:band-1});
       }
-      next.awareness=round1(next.awareness+mObj.awareness);
-      next.effectiveTurns=round1((next.effectiveTurns||0)+(mObj.effective ?? 0.25));
-      next.fatigue=Math.min(learning.fatigueLimit,round1(next.fatigue+mObj.fatigue));
+      next.awareness=round1(next.awareness+mObj.awareness*coverage);
+      next.effectiveTurns=round1((next.effectiveTurns||0)+(mObj.effective ?? 0.25)*coverage);
+      next.fatigue=Math.min(learning.fatigueLimit,round1(next.fatigue+mObj.fatigue*coverage));
       if(next.fatigue>=learning.fatigueLimit)feedback.push("fatigue");
       retrospect=highRetrospectLine(next,inspectLife(next),i);
       break;
@@ -847,11 +922,12 @@ function applyAction(save, action, random = Math.random) {
       const targets=type==="study"?WORLD.skills:type==="hobby"?interests:[];
       if(!Number.isInteger(index) || !targets[index] || (type==="hobby" && !canHobby(save,index)))
         return reject(learningText.planFocus);
+      const redrewUnfinished=Boolean(save.focus);
       next.planCount=(next.planCount||0)+1;
-      if(save.focus) next.emptyPlans=(next.emptyPlans||0)+1;
+      if(redrewUnfinished) next.emptyPlans=(next.emptyPlans||0)+1;
       next.playStreak=0;
-      next.aversion=clampAversion((next.aversion||0)-1);
-      next.focus={type,index,remaining:learning.planUses};
+      next.aversion=clampAversion((next.aversion||0)-(redrewUnfinished?0.3:1));
+      next.focus={type,index,remaining:learning.planUses,hollow:redrewUnfinished && (next.emptyPlans||0)>=2};
       title=stageRooms[s.stage]?.plan.title ?? "桌角的便笺";
       description="你把想做的事写在便笺上，把最想先做的那件折在了外面。";break;
     }
@@ -865,7 +941,7 @@ function applyAction(save, action, random = Math.random) {
     case "teach": {
       if(s.stage<1 || !valid(WORLD.skills))return reject("当前时段不能执行这个行动。");
       if(!view.finalSprint && (save.aversion||0)>=learning.aversionBlock)return reject(aversionLines.block);
-      const tired=(save.fatigue>=learning.fatigueLimit?learning.tiredFactor:1)*((save.sleepDebt||0)>0?learning.sleepDebtFactor:1);
+      const tired=fatigueEfficiency(save.fatigue)*((save.sleepDebt||0)>0?learning.sleepDebtFactor:1);
       let primary=learning.teachPrimary*view.stage.pace*tired;
       const secondary=learning.teachSecondary*view.stage.pace*tired;
       recall(i);
@@ -951,14 +1027,15 @@ function applyAction(save, action, random = Math.random) {
       const event=view.event, eventIdx=view.eventIndex, aid=WORLD.aids[i], {probability}=view.challengeOdds(aid);
       if (!view.aids.some(item=>item.index===i) || aid.cost>save.credits) return reject("眼下还借不到它。");
       const success=random()<probability;
-      let gain=aid.gain;
+      const commScale=0.4+0.6*view.stage.pace;
+      let gain=aid.gain*commScale;
       const reviewing=save.mistake?.eventIndex===eventIdx && save.mistake.skill===event.skill;
       if(reviewing){
         review();gain+=learning.reviewGain;
       }
       if(aid.retrieval || reviewing)recall(event.skill);
       if(aid.retrieval)next.effectiveTurns=round1((next.effectiveTurns||0)+1);
-      learn(event.skill,gain);
+      learn(event.skill,gain*(save.sleepDebt>0?learning.sleepDebtFactor:1));
       next.credits-=aid.cost;
       if (success) {
         if(!next.completedEvents.includes(eventIdx))next.completedEvents.push(eventIdx);
@@ -978,8 +1055,8 @@ function applyAction(save, action, random = Math.random) {
   if(kind==="play"){
     if(!playAct?.stayUp) next.fatigue=playAct?.riskyPhone?Math.max(0,round1(next.fatigue-0.5)):0;
   }
-  else if(kind!=="study" && kind!=="teach" && kind!=="mock")next.fatigue=Math.max(0,next.fatigue-(kind==="hobby"?learning.hobbyRest:1));
-  if(followsPlan(save,action.type,i)){
+  else if(kind!=="study" && kind!=="studyInterrupted" && kind!=="teach" && kind!=="mock")next.fatigue=Math.max(0,next.fatigue-(kind==="hobby"?learning.hobbyRest:1));
+  if(kind!=="studyInterrupted" && followsPlan(save,action.type,i)){
     next.planning=round1(next.planning+learning.planInsight);
     next.focus.remaining--;
     feedback.push("planApplied");
@@ -1011,13 +1088,38 @@ function applyAction(save, action, random = Math.random) {
       if(afterView.ledger.unrecoverable)retrospect=highRetrospect.regretUnrecoverable;
     }
   }
+  if (kind!=="studyInterrupted") recordStudyWeekContact(next,action);
+  if (studyWeek.enabled || week?.videoGain) {
+    const detox=kind==="hobby" || (kind==="play" && playAct?.group==="out") || kind==="success" || kind==="failure";
+    updateStudyVideoHabit(next,playAct?.shortVideo?studyWeek.videoHabit.activityGain:(week?.videoGain ?? 0),detox);
+  }
+  if(week?.copied) {
+    next.copied++;
+    feedback.push("copied");
+  }
+  // 每次消耗一周的行动都发生在上课之外。课堂所得单独记账；熬夜和抄答案当周无法静心听讲，课堂收获为 0。
+  const classroom=studyWeek.classroom;
+  const skipClass=Boolean(playAct?.stayUp) || kind==="copy" || Boolean(week?.copied);
+  const playFactor=kind==="play"?classroom.playFactor[s.stage]:1;
+  const classroomHabit=Math.max(save.videoHabit,next.videoHabit);
+  const screenFactor=1-classroom.videoPenalty*classroomHabit/studyWeek.videoHabit.cap;
+  const sleepFactor=(save.sleepDebt>0 || playAct?.stayUp)?learning.sleepDebtFactor:1;
+  const classroomGain=skipClass?0:round2(classroom.perSubject[s.stage]*playFactor*screenFactor*sleepFactor);
+  if(classroomGain>0) WORLD.skills.forEach((_,skill)=>{
+    next.stageSkills[s.stage][skill]=round2(next.stageSkills[s.stage][skill]+classroomGain);
+    next.skills[skill]=weightedSkill(next,skill);
+  });
   recordMemory(next,description,{kind,subject,feedback,retrospect});
   const entry=s.journal.at(-1);
+  entry.classroomGain=classroomGain;
+  if(week?.copied)entry.homeworkCopied=true;
+  if(playAct?.shortVideo || week?.videoSessions)entry.videoSessions=week?.videoSessions ?? 1;
+  if(kind==="study" && studyMethod==="ahead")entry.curriculumStage=s.stage+1;
   let feeling=action.type,sceneKey=action.type,art="";
   if(action.type==="study"){
     sceneKey="desk";
     const mObj=studyMethods.find(m=>m.id===studyMethod);
-    feeling=view.finalSprint?"finalSprint"
+    feeling=kind==="studyInterrupted"?"":view.finalSprint?"finalSprint"
       :next.fatigue>=learning.fatigueLimit?"tired"
       :brokeThrough?"advanced"
       :(view.inExamCrunch && (save.tension||0)>=3)?"studyCalm"

@@ -167,10 +167,24 @@ function renderSchool(view) {
   $("weeks").textContent=stage?(view.weeks?uiText.weeks:uiText.due).replace("{exam}",stage.exam).replace("{weeks}",view.weeks):"";
   $("back").hidden=true;
   $("quit").hidden=!view.origin;
+  $("edit").disabled=Boolean(state.pendingStudyWeek);
   $("term").textContent=!view.origin?"序章 · 离家之前":stage?view.gradeLabel+" · "+(view.origin.tag||view.origin.label):"毕业 · 夏日来信";
   if(!view.origin){
     scene("模拟人生？！",state.turn?"翻回手记的扉页。这一次重新回到开学那天，你打算怎么走完这十二年？":"开学那天，阳光刚刚落到门槛上。书包还轻飘飘的，未来十二年要怎么填满，全凭你自己一步步走出来。");
     origins.forEach(o=>choice(o.label,()=>sendAction("origin",undefined,o.id)));
+    return;
+  }
+  const week=state.pendingStudyWeek;
+  if(week?.active){
+    const mObj=studyMethods.find(m=>m.id===week.action.id);
+    const methodLabel=week.action.id==="ahead" && stages[s.stage+1] ? "自学"+stages[s.stage+1].name+"内容" : (mObj?.name || "学习");
+    scene(week.active.title,week.active.story);
+    $("term").textContent+=" · "+WORLD.skills[week.action.index]+" · "+methodLabel;
+    $("detail").textContent="本周学习进度 · 第 "+(week.beats.length+1)+" / "+week.parts+" 段";
+    for(const item of week.active.choices){
+      const step=week.beats.length,turn=state.turn;
+      choice(item.label,()=>sendAction("resolveStudyBeat",undefined,item.id,{step,turn}));
+    }
     return;
   }
   const outcomeEvent=lastOutcome || recent;
@@ -178,7 +192,15 @@ function renderSchool(view) {
     scene(outcomeEvent.outcome.title || uiText.outcome,outcomeEvent.description,outcomeFeelings[outcomeEvent.outcome.feeling]);
     const notes=learningNotes(outcomeEvent);
     const showLedger=s.stage===2 && view.ledger.unlocked && outcomeEvent.feedback?.some(f=>f==="highRevealUnrecoverable" || f==="highRevealTight" || f==="highRevealCatchable");
-    if(outcomeEvent.retrospect || notes.length || showLedger){
+    if(outcomeEvent.retrospect || notes.length || showLedger || outcomeEvent.weekBeats?.length){
+      if(outcomeEvent.weekBeats?.length){
+        const heading=document.createElement("strong"), list=document.createElement("ul");
+        heading.textContent="这一周的经过";
+        for(const beat of outcomeEvent.weekBeats){
+          const li=document.createElement("li");li.textContent=beat.summary;list.append(li);
+        }
+        $("changes").append(heading,list);
+      }
       if(outcomeEvent.retrospect){
         const retro=document.createElement("p");
         retro.className="retrospect";
@@ -329,8 +351,9 @@ function renderSchool(view) {
       const subGrid=document.createElement("div");subGrid.className="subgrid";
       if(!copyOnly){
         for(const m of studyMethods){
-          if(!hasMethod(state,m.id))continue;
-          button(subGrid,m.name,()=>sendAction("study",si,m.id),{hint:optionWhisper(state,view,m.id==="rote"?"rote":"study",si)});
+          if(!canStudyMethod(state,si,m.id))continue;
+          const label=m.id==="ahead"?"自学"+stages[s.stage+1].name+"内容":m.name;
+          button(subGrid,label,()=>sendAction("beginStudyWeek",si,m.id),{hint:optionWhisper(state,view,m.id==="rote"?"rote":"study",si)});
         }
       }
       const copyBtn=button(subGrid,copyOnly?"不管了，直接抄"+skill+"答案":uiText.copy,()=>sendAction("copy",si),{hint:optionWhisper(state,view,"copy",si)});
@@ -437,7 +460,8 @@ function renderSchool(view) {
   if(view.rank){renderRankCard($("changes"),view.rank,view.insight);$("changes").hidden=false;}
   if(s.stage===2 && view.ledger.unlocked){renderLedger($("changes"),view.ledger);$("changes").hidden=false;}
   if(view.estimate){renderEstimateCard($("changes"),view.estimate,view.insight);$("changes").hidden=false;}
-  choice(rooms?.class.entry??"去书桌写作业",()=>go("class"));
+  const primary=primaryChoiceCue(state,view);
+  choice(rooms?.class.entry??"去书桌写作业",()=>go("class"),{hint:primary?.studyHint});
   if(view.playMode==="banned"){
     choice("熬夜偷偷玩（高三禁止娱乐）",()=>{},{hint:uiText.noPlayHigh,disabled:true});
     choice("在学校偷玩手机（高三禁止娱乐）",()=>{},{hint:uiText.noPlayHigh,disabled:true});
@@ -445,8 +469,10 @@ function renderSchool(view) {
     choice("熬夜偷偷玩",()=>sendAction("play",undefined,"sneakNight"),{hint:optionWhisper(state,view,"play")});
     choice("在学校偷玩手机",()=>sendAction("play",undefined,"schoolPhone"),{hint:optionWhisper(state,view,"play")});
   }else{
-    choice("回家玩",()=>go("playHome"),{hint:optionWhisper(state,view,"play")});
-    choice("出门玩",()=>go("playOut"),{hint:optionWhisper(state,view,"play")});
+    const mood=optionWhisper(state,view,"play");
+    choice("回家玩",()=>go("playHome"),{hint:mood || primary?.homeHint});
+    const outBtn=choice("出门玩",()=>go("playOut"),{hint:mood || primary?.outHint});
+    if(primary)outBtn.classList.add("primary-play-invitation");
   }
   choice(rooms?.yard.entry??"去兴趣活动室",()=>go("yard"));
   choice(rooms?.observatory.entry??"去观星社",()=>go("observatory"));
@@ -475,7 +501,7 @@ const motifs={
 function renderSceneImage(view){
  const entry=state.school.journal.at(-1),out=locationName==="outcome"?(lastOutcome?.outcome || entry?.outcome):null;
  const campus=["primary","middle","high"][state.school.stage]||"graduate";
- const key=out?.sceneKey||(!view.origin?"origin":!view.stage?"graduate":view.examDue||locationName==="reflection"||locationName==="exam"?"exam":view.discovery?campus:({class:"desk",playHome:"code",playOut:"play",yard:"yard",observatory:"observatory",plan:"plan"}[locationName]||campus));
+ const key=out?.sceneKey||(state.pendingStudyWeek?"desk":!view.origin?"origin":!view.stage?"graduate":view.examDue||locationName==="reflection"||locationName==="exam"?"exam":view.discovery?campus:({class:"desk",playHome:"code",playOut:"play",yard:"yard",observatory:"observatory",plan:"plan"}[locationName]||campus));
  const slot=sceneArt[key]||sceneArt.primary;
  const useBackdrop=locationName==="campus" && !out && !view.discovery && !view.examDue;
  const path=out?.art||(!out && (view.discovery?.art || (locationName==="observatory" && view.event?.art)))||slot.art||(useBackdrop?state.backdrop:"");
