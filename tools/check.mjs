@@ -7,8 +7,8 @@ const context=vm.createContext({structuredClone});
 for (const file of ["world.js","memory-rules.js","memory.js","study-week.js","engine.js"]) {
   vm.runInContext(readFileSync(new URL("../"+file,import.meta.url),"utf8"),context,{filename:file});
 }
-const {content,newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection}=vm.runInContext(
-  "({content:{...WORLD,stages,interests,discoveries,balance,playScenes,playCategories,playActivities,origins,sceneArt,stageRooms,outcomeFeelings,stagePlay,uiText,insightRules,learning,studyMethods,classRankTiers,scoreBands,learningText,reflectionText,highRetrospect,examQuestions,examStatusText,graduationReflections,studyWeek},newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection})",context);
+const {content,newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,pickAdmission,evaluateLifestyle,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection}=vm.runInContext(
+  "({content:{...WORLD,stages,interests,discoveries,balance,playScenes,playCategories,playActivities,origins,sceneArt,stageRooms,outcomeFeelings,stagePlay,uiText,insightRules,learning,studyMethods,classRankTiers,scoreBands,learningText,reflectionText,highRetrospect,examQuestions,examStatusText,graduationReflections,studyWeek,universityTiers,lifestyleRules},newLife,applyAction,loadLife,inspectLife,graduationScore,buildGraduationReport,pickAdmission,evaluateLifestyle,buildExamPaper,optionWhisper,hasMethod,scoreBandFromPerf,rollBandScore,odds,examAssessment,stageReflection})",context);
 
 const validSkill=i=>Number.isInteger(i) && i>=0 && i<content.skills.length;
 assert.ok(!JSON.stringify(content).includes("[TODO"),"不应残留未填写的 [TODO] 占位符");
@@ -362,6 +362,40 @@ nightOwlState.school.journal=[
 const nightOwlReport=buildGraduationReport(nightOwlState);
 assert.equal(nightOwlReport.archKey,"nightOwl","多次熬夜偷玩应触发熬夜战神结局");
 assert.ok(nightOwlReport.roasts.some(r=>r.key==="nightOwl") && nightOwlReport.roasts.some(r=>r.key==="schoolPhone"));
+// 高考随机大学录取与 985/211/双一流/大专标签校验
+const topAdm=pickAdmission({...topExam.state,feelingSeed:101},665);
+assert.ok(topAdm.tags.includes("985") && topAdm.tags.includes("211") && topAdm.tags.includes("双一流"));
+const topAdm2=pickAdmission({...topExam.state,feelingSeed:101},665);
+assert.equal(topAdm.name,topAdm2.name,"同一存档刷新不应重掷录取大学");
+const seenTopSchools=new Set([1,2,3,4,5,6,7,8,9,10].map(seed=>pickAdmission({...topExam.state,feelingSeed:seed},665).name));
+assert.ok(seenTopSchools.size>=3,"不同存档应能随机分配多所同档大学");
+assert.ok(pickAdmission(topExam.state,510).tags.includes("公办本科"));
+assert.ok(pickAdmission(topExam.state,440).tags.includes("民办本科"));
+assert.ok(pickAdmission(topExam.state,360).tags.includes("大专"));
+// 阿宅 / 现充判定与刷视频、电竞、现充社交三科满分 150 校验
+const otakuSave=structuredClone(topExam.state);
+otakuSave.circles={study:0,play:0};otakuSave.videoHabit=3;
+otakuSave.school.journal=[
+  {kind:"play",playId:"game"},{kind:"play",playId:"game"},{kind:"play",playId:"pc"},
+  {kind:"play",playId:"video",videoSessions:1,outcome:{feeling:"playVideo"}},
+  {kind:"play",playId:"video",videoSessions:1,outcome:{feeling:"playVideo"}},
+  {kind:"play",playId:"sneakNight",outcome:{feeling:"sneakNight"}}
+];
+const otakuRes=evaluateLifestyle(otakuSave);
+assert.equal(otakuRes.persona.key,"otaku","高频宅家打游戏刷视频应判定为阿宅认证");
+assert.ok(otakuRes.scores.every(s=>s.max===150 && s.score>=0 && s.score<=150));
+assert.ok(otakuRes.scores[0].score>0 && otakuRes.scores[1].score>0 && otakuRes.scores[2].score===0);
+const outgoingSave=structuredClone(topExam.state);
+outgoingSave.circles={study:0,play:4};outgoingSave.videoHabit=0;
+outgoingSave.school.journal=[
+  {kind:"play",playId:"ball"},{kind:"play",playId:"explore"},{kind:"play",playId:"hangout"},{kind:"play",playId:"ball"}
+];
+const outgoingRes=evaluateLifestyle(outgoingSave);
+assert.equal(outgoingRes.persona.key,"outgoing","高频出门社交玩耍应判定为现充认证");
+assert.ok(outgoingRes.scores[2].score>=100 && outgoingRes.scores[2].score<=150);
+const asceticSave=structuredClone(topExam.state);
+asceticSave.circles={study:2,play:0};asceticSave.videoHabit=0;asceticSave.school.journal=[];
+assert.equal(evaluateLifestyle(asceticSave).persona.key,"ascetic","几乎不娱乐应判定为娱乐绝缘体");
 
 // 6. P1-3 回归：旧档无损迁移（[38,30,24] 与超上限旧档均不得吞掉积累）
 const legacy=structuredClone(seniorWeek3);
@@ -478,6 +512,8 @@ function runRoute(mode,weekly=false) {
     effectiveTurns:Math.round(s.effectiveTurns*10)/10,
     archKey:rep.archKey,
     title:rep.archetype.title,
+    college:rep.admission.name+"("+rep.admission.tags.join("/")+")",
+    lifestyle:rep.lifestyle.persona.badge+"["+rep.lifestyle.scores.map(x=>x.label+":"+x.score).join(",")+"]",
     roasts:rep.roasts.map(r=>r.key),
     exams:s.school.exams.map(e=>e.score)
   };

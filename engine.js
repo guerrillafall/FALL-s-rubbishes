@@ -526,6 +526,70 @@ function graduationScore(save) {
   return {exam,parts,total:round1(parts.reduce((sum,n)=>sum+n,exam)),grade:assessment.grade,commission,interest};
 }
 
+function pickAdmission(save, examScore) {
+  const tier = universityTiers.find(t => examScore >= t.minScore) || universityTiers.at(-1);
+  const seed = Math.abs((save.feelingSeed || 1) * 131 + examScore * 17 + (save.turn || 0) * 31 + (save.school?.play || 0) * 7);
+  const school = tier.schools[seed % tier.schools.length];
+  return {
+    name: school.name,
+    tags: [...school.tags],
+    tierLabel: tier.tierLabel,
+    note: tier.note,
+    examScore
+  };
+}
+
+function evaluateLifestyle(save) {
+  const journal = save.school?.journal || [];
+  const max = lifestyleRules.maxScore;
+  const playIdOf = e => e.playId || playActivities.find(p => p.name === e.subject)?.id || "";
+  let gameUses = 0, homePhoneUses = 0, pcUses = 0, arcadeUses = 0, outCount = 0;
+  let stayUpUses = 0, schoolPhoneUses = 0;
+  const videoUses = journal.reduce((sum, e) => sum + (e.videoSessions ?? Number(e.outcome?.feeling === "playVideo")), 0);
+  for (const e of journal) {
+    if (e.kind !== "play") continue;
+    const pid = playIdOf(e);
+    if (pid === "game") gameUses++;
+    else if (pid === "phone") homePhoneUses++;
+    else if (pid === "pc") pcUses++;
+    else if (pid === "video") { /* counted in videoUses */ }
+    else if (pid === "sneakNight" || e.outcome?.feeling === "sneakNight") stayUpUses++;
+    else if (pid === "schoolPhone" || e.outcome?.feeling === "schoolPhone") schoolPhoneUses++;
+    else if (pid === "arcade") { arcadeUses++; outCount++; }
+    else outCount++;
+  }
+  const homeCount = gameUses + homePhoneUses + pcUses + videoUses + stayUpUses + schoolPhoneUses;
+  const playCircle = save.circles?.play || 0;
+
+  const videoScore = Math.min(max, Math.round(videoUses * 22 + (save.videoHabit || 0) * 10 + schoolPhoneUses * 10 + homePhoneUses * 8));
+  const esportsScore = Math.min(max, Math.round(gameUses * 25 + pcUses * 18 + stayUpUses * 20 + arcadeUses * 15 + homePhoneUses * 10));
+  const outgoingScore = Math.min(max, Math.round(outCount * 20 + playCircle * 14));
+
+  const tierText = (v, labels) => v >= 120 ? labels[3] : v >= 75 ? labels[2] : v >= 30 ? labels[1] : labels[0];
+  const scores = [
+    {key:"video", label:"刷视频", score:videoScore, max, grade:tierText(videoScore, ["远离算法","轻度摸鱼","重度刷屏","信息流十级"])},
+    {key:"esports", label:"电竞", score:esportsScore, max, grade:tierText(esportsScore, ["游戏绝缘","休闲娱乐","资深玩家","赛博战神"])},
+    {key:"outgoing", label:"现充社交", score:outgoingScore, max, grade:tierText(outgoingScore, ["足不出户","偶尔透风","阳光户外","顶级社牛"])}
+  ];
+
+  const otakuIndex = videoScore + esportsScore;
+  const normieIndex = outgoingScore;
+  let personaKey = "casual";
+  if (otakuIndex < 35 && normieIndex < 35) personaKey = "ascetic";
+  else if (otakuIndex >= 90 && normieIndex >= 70) personaKey = "hybrid";
+  else if ((otakuIndex >= 60 && otakuIndex >= normieIndex * 1.4) || (homeCount >= 3 && homeCount >= outCount * 1.5)) personaKey = "otaku";
+  else if ((normieIndex >= 50 && normieIndex * 1.3 >= otakuIndex) || (outCount >= 3 && outCount >= homeCount * 1.5)) personaKey = "outgoing";
+
+  return {
+    persona: lifestyleRules.personas[personaKey],
+    scores,
+    total: videoScore + esportsScore + outgoingScore,
+    maxTotal: max * scores.length,
+    homeCount,
+    outCount
+  };
+}
+
 function buildGraduationReport(save) {
   const view=inspectLife(save), score=graduationScore(save), s=save.school;
   const journal=s.journal || [];
@@ -686,7 +750,9 @@ function buildGraduationReport(save) {
     text:metaBehavior+" "+metaRef.mindset+" "+metaRef.consequence
   });
 
-  return {score,archetype,archKey,roasts,examTrail,items,thesis:graduationReflections.coreThesis};
+  const admission=pickAdmission(save,score.exam);
+  const lifestyle=evaluateLifestyle(save);
+  return {score,admission,lifestyle,archetype,archKey,roasts,examTrail,items,thesis:graduationReflections.coreThesis};
 }
 
 function studyActionError(save,view,action) {
@@ -1112,6 +1178,7 @@ function settleLifeAction(save, action, random, week = null) {
   recordMemory(next,description,{kind,subject,feedback,retrospect});
   const entry=s.journal.at(-1);
   entry.classroomGain=classroomGain;
+  if(playAct)entry.playId=playAct.id;
   if(week?.copied)entry.homeworkCopied=true;
   if(playAct?.shortVideo || week?.videoSessions)entry.videoSessions=week?.videoSessions ?? 1;
   if(kind==="study" && studyMethod==="ahead")entry.curriculumStage=s.stage+1;

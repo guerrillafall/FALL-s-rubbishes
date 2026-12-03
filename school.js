@@ -243,8 +243,45 @@ function renderSchool(view) {
   if(!stage){
     const report=buildGraduationReport(state);
     const {exam,parts,total}=report.score;
-    scene(report.archetype.title,report.archetype.summary,"十二年模拟人生已结案。下面是撕掉鸡汤滤镜之后，系统给你留下的毒舌诊断与逐题评阅。");
-    $("detail").textContent=["高考 "+exam,...parts.map((n,i)=>interests[i].name+"拓展 "+n),"毕业总评 "+total].join("　·　");
+    const adm=report.admission, life=report.lifestyle;
+    scene(report.archetype.title,report.archetype.summary,"十二年模拟人生已结案。下面是撕掉鸡汤滤镜之后，系统给你留下的录取结果、课外评分与毒舌诊断。");
+    $("detail").textContent=["高考 "+exam+" 分","录取 "+adm.name+"（"+adm.tags.join("/")+"）",life.persona.badge,"课外三科 "+life.total+"/"+life.maxTotal,"毕业总评 "+total].join("　·　");
+    const admCard=document.createElement("div");admCard.className="admission-card";
+    const admKicker=document.createElement("small");admKicker.className="adm-kicker";admKicker.textContent="高考录取结果 · "+adm.tierLabel+"（"+adm.examScore+" 分）";
+    const admMain=document.createElement("div");admMain.className="adm-main";
+    const admName=document.createElement("b");admName.className="adm-name";admName.textContent=adm.name;
+    const admTags=document.createElement("div");admTags.className="adm-tags";
+    for(const t of adm.tags){
+      const sp=document.createElement("span");
+      const cls=t==="985"?"tag-985":t==="211"?"tag-211":t==="双一流"?"tag-syl":t==="大专"?"tag-zk":t==="民办本科"?"tag-mb":"tag-gb";
+      sp.className="adm-tag "+cls;sp.textContent=t;admTags.append(sp);
+    }
+    admMain.append(admName,admTags);
+    const admNote=document.createElement("p");admNote.className="adm-note";admNote.textContent=adm.note;
+    admCard.append(admKicker,admMain,admNote);
+
+    const lifeCard=document.createElement("div");lifeCard.className="lifestyle-card";
+    const lifeHead=document.createElement("div");lifeHead.className="life-head";
+    const lifeBadge=document.createElement("span");lifeBadge.className="life-badge life-"+life.persona.key;lifeBadge.textContent=life.persona.badge;
+    const lifeTitle=document.createElement("b");lifeTitle.textContent=life.persona.title;
+    const lifeTotal=document.createElement("em");lifeTotal.textContent="课外三科 "+life.total+" / "+life.maxTotal;
+    lifeHead.append(lifeBadge,lifeTitle,lifeTotal);
+    const lifeDesc=document.createElement("p");lifeDesc.className="life-desc";lifeDesc.textContent=life.persona.desc;
+    const lifeList=document.createElement("div");lifeList.className="life-scores";
+    for(const item of life.scores){
+      const row=document.createElement("div");row.className="life-row";
+      const top=document.createElement("div");top.className="life-row-head";
+      const k=document.createElement("span");k.className="ledger-name";k.textContent=item.label+"（"+item.grade+"）";
+      const v=document.createElement("em");v.textContent=item.score+" / "+item.max;
+      top.append(k,v);
+      const bar=document.createElement("div");bar.className="life-bar";
+      const fill=document.createElement("div");fill.className="life-fill fill-"+item.key;
+      fill.style.width=Math.min(100,Math.round(item.score/item.max*100))+"%";
+      bar.append(fill);
+      row.append(top,bar);lifeList.append(row);
+    }
+    lifeCard.append(lifeHead,lifeDesc,lifeList);
+
     const trailBox=document.createElement("div");trailBox.className="ledger";
     const trailTitle=document.createElement("strong");trailTitle.textContent="三次大考轨迹";
     trailBox.append(trailTitle);
@@ -287,7 +324,7 @@ function renderSchool(view) {
       grid.append(card);
     }
     const thesis=document.createElement("p");thesis.className="thesis";thesis.textContent=report.thesis;
-    $("changes").append(trailBox,roastHeading,roastGrid,heading,grid,thesis);$("changes").hidden=false;
+    $("changes").append(admCard,lifeCard,trailBox,roastHeading,roastGrid,heading,grid,thesis);$("changes").hidden=false;
     choice("翻看手记",()=>$("journal").click());
     choice("重新出发",()=>{if(confirm("要重新开始人生吗？这本手记会被替换。"))sendAction("restart");});return;
   }
