@@ -242,10 +242,34 @@ function renderSchool(view) {
   }
   if(!stage){
     const report=buildGraduationReport(state);
-    const {exam,parts,total}=report.score;
+    const {exam,parts,hobbyTotal,lifestyleTotal,total}=report.score;
     const adm=report.admission, life=report.lifestyle;
-    scene(report.archetype.title,report.archetype.summary,"十二年模拟人生已结案。下面是撕掉鸡汤滤镜之后，系统给你留下的录取结果、课外评分与毒舌诊断。");
-    $("detail").textContent=["高考 "+exam+" 分","录取 "+adm.name+"（"+adm.tags.join("/")+"）",life.persona.badge,"课外三科 "+life.total+"/"+life.maxTotal,"毕业总评 "+total].join("　·　");
+    const gkMarks=report.examTrail.at(-1)?.marks || [0,0,0];
+    scene(report.archetype.title,report.archetype.summary,"十二年模拟人生已结案。下面是撕掉鸡汤滤镜之后，系统给你留下的综合总分明细、录取结果与毒舌诊断。");
+    $("detail").textContent=["人生综合总分 "+total,"高考 "+exam,"艺术与编程 +"+hobbyTotal,"娱乐三科 +"+lifestyleTotal,"录取 "+adm.name+"（"+adm.tags.join("/")+"）"].join("　·　");
+
+    const compCard=document.createElement("div");compCard.className="composite-card";
+    const compHead=document.createElement("div");compHead.className="comp-head";
+    const compLabel=document.createElement("strong");compLabel.textContent="十二年人生综合总分明细";
+    const compTotal=document.createElement("span");compTotal.className="comp-total";compTotal.textContent=total+" 分";
+    compHead.append(compLabel,compTotal);
+    compCard.append(compHead);
+    const compRows=[
+      ["高考学业分", WORLD.skills.map((name,i)=>name+" "+gkMarks[i]).join(" · "), exam+" 分"],
+      ["艺术与编程拓展", interests.map((h,i)=>h.name+" +"+parts[i]).join(" · "), "+"+hobbyTotal+" 分"],
+      ["课外娱乐生活（各满分 150）", life.scores.map(x=>x.label+" +"+x.score).join(" · "), "+"+lifestyleTotal+" 分"]
+    ];
+    for(const [kText,pText,vText] of compRows){
+      const row=document.createElement("div");row.className="ledger-row";
+      const k=document.createElement("span");k.className="ledger-name";k.textContent=kText;
+      const p=document.createElement("span");p.className="ledger-parts";p.textContent=pText;
+      const v=document.createElement("em");v.textContent=vText;
+      row.append(k,p,v);compCard.append(row);
+    }
+    const compFoot=document.createElement("p");compFoot.className="comp-foot";
+    compFoot.textContent="综合总分 = 高考 "+exam+" + 艺术编程 "+hobbyTotal+" + 娱乐三科 "+lifestyleTotal+" = "+total+" 分（大学录取只看高考分，人生综合总分计入全部热爱与生活）。";
+    compCard.append(compFoot);
+
     const admCard=document.createElement("div");admCard.className="admission-card";
     const admKicker=document.createElement("small");admKicker.className="adm-kicker";admKicker.textContent="高考录取结果 · "+adm.tierLabel+"（"+adm.examScore+" 分）";
     const admMain=document.createElement("div");admMain.className="adm-main";
@@ -324,7 +348,7 @@ function renderSchool(view) {
       grid.append(card);
     }
     const thesis=document.createElement("p");thesis.className="thesis";thesis.textContent=report.thesis;
-    $("changes").append(admCard,lifeCard,trailBox,roastHeading,roastGrid,heading,grid,thesis);$("changes").hidden=false;
+    $("changes").append(compCard,admCard,lifeCard,trailBox,roastHeading,roastGrid,heading,grid,thesis);$("changes").hidden=false;
     choice("翻看手记",()=>$("journal").click());
     choice("重新出发",()=>{if(confirm("要重新开始人生吗？这本手记会被替换。"))sendAction("restart");});return;
   }

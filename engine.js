@@ -518,12 +518,17 @@ function highRetrospectLine(save, view, skillIndex) {
 function graduationScore(save) {
   const exam = save.school.exams.at(-1).score;
   const parts = save.school.hobbies.map(n=>round1(exam*balance.hobbyWeight*n/balance.hobbyCap));
+  const hobbyTotal = round1(parts.reduce((sum,n)=>sum+n,0));
+  const lifestyle = evaluateLifestyle(save);
+  const lifestyleTotal = lifestyle.total;
+  const academicTotal = round1(exam + hobbyTotal);
+  const total = round1(exam + hobbyTotal + lifestyleTotal);
   const assessment=examAssessment(save.school.exams.at(-1));
   const doneCount=Array.isArray(save.completedEvents)?save.completedEvents.length:save.index;
   const commission=doneCount===0?"none":doneCount>=WORLD.events.length+save.extras.length?"all":"some";
   const depth=Math.max(0,...save.school.hobbies)/balance.hobbyCap;
   const interest=depth>=learning.deepInterest?"deep":depth>0?"explored":"none";
-  return {exam,parts,total:round1(parts.reduce((sum,n)=>sum+n,exam)),grade:assessment.grade,commission,interest};
+  return {exam,parts,hobbyTotal,lifestyleTotal,academicTotal,total,grade:assessment.grade,commission,interest};
 }
 
 function pickAdmission(save, examScore) {

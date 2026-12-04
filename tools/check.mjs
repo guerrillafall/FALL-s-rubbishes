@@ -396,6 +396,11 @@ assert.ok(outgoingRes.scores[2].score>=100 && outgoingRes.scores[2].score<=150);
 const asceticSave=structuredClone(topExam.state);
 asceticSave.circles={study:2,play:0};asceticSave.videoHabit=0;asceticSave.school.journal=[];
 assert.equal(evaluateLifestyle(asceticSave).persona.key,"ascetic","几乎不娱乐应判定为娱乐绝缘体");
+// 综合总分构成恒等式校验：综合总分 = 高考分 + 艺术编程拓展分 + 娱乐三科分
+const compCheck=buildGraduationReport(otakuSave);
+assert.equal(compCheck.score.hobbyTotal,Math.round(compCheck.score.parts.reduce((a,b)=>a+b,0)*10)/10);
+assert.equal(compCheck.score.lifestyleTotal,compCheck.lifestyle.total);
+assert.equal(compCheck.score.total,Math.round((compCheck.score.exam+compCheck.score.hobbyTotal+compCheck.score.lifestyleTotal)*10)/10,"综合总分应精确等于高考 + 艺术编程 + 娱乐三科之和");
 
 // 6. P1-3 回归：旧档无损迁移（[38,30,24] 与超上限旧档均不得吞掉积累）
 const legacy=structuredClone(seniorWeek3);
