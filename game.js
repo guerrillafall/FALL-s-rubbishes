@@ -78,7 +78,7 @@ $("quit").onclick=()=>{
 };
 $("edit").onclick = () => {
   $("form").reset(); $("character").value = state.character; $("nameField").value = state.name; $("talent").value = state.talent;
-  $("theme").value = state.theme; $("error").textContent = ""; $("settings").showModal();
+  $("theme").value = state.theme; $("wheelchair").checked = Boolean(state.wheelchair); $("error").textContent = ""; $("settings").showModal();
 };
 $("cancel").onclick = () => $("settings").close();
 async function artwork(file,previous,maxSize) {
@@ -99,6 +99,12 @@ $("form").onsubmit = async e => {
     if (!next.name) throw Error("请填写人物姓名。");
     next.talent = Number($("talent").value); next.theme = $("theme").value;
     next.character = Number($("character").value);
+    const wantWheelchair = Boolean($("wheelchair").checked);
+    if (wantWheelchair && !state.wheelchair) {
+      next.wheelchairUsed = true;
+      if (!state.wheelchairUsed) next.credits = Math.max(next.credits || 0, balance.startCredits);
+    }
+    next.wheelchair = wantWheelchair;
     next.portrait = await artwork($("portrait").files[0],clear || next.character !== state.character ? "" : state.portrait,256);
     next.backdrop = await artwork($("backdrop").files[0],clear ? "" : state.backdrop,1400);
     const title = $("customTitle").value.trim(), story = $("customStory").value.trim();

@@ -73,6 +73,23 @@ assert.ok(inspectLife(midCompare).hobbyBoost(1) > inspectLife(midCompare).hobbyB
 // 兼容迁移：旧存档如果带有 origin="brother"，加载后应平滑迁移为 "alone" 不报错
 const oldBroSave=structuredClone(start);oldBroSave.origin="brother";
 assert.equal(loadLife(oldBroSave).origin,"alone");
+// 神秘轮椅开关校验：默认关闭不影响公共版；打开后秒解全学法 + 小学编程 + AI 拆题 + AI 协助 + 毕业彩蛋抓包
+assert.equal(start.wheelchair,false);
+assert.equal(inspectLife(start).aids.some(a=>a.aid.wheelchair),false,"默认关闭轮椅时不得出现 AI 轮椅协助");
+const chairState=structuredClone(start);chairState.wheelchair=true;chairState.wheelchairUsed=true;
+assert.equal(hasMethod(chairState,"mentor"),true);
+assert.equal(hasMethod(chairState,"reflect"),true);
+assert.equal(hasMethod(chairState,"aiAssist"),true);
+assert.equal(inspectLife(chairState).aids.some(a=>a.aid.wheelchair),true,"打开轮椅后应出现 AI 轮椅协助");
+const chairCoded=step(chairState,"hobby",1);
+assert.ok(chairCoded.school.hobbies[1]>0 && inspectLife(chairCoded).hobbyBoost(1)>0,"打开轮椅后小学即可练编程并获数学加成");
+const chairStudied=step(chairCoded,"study",0,"aiAssist");
+assert.equal(last(chairStudied).outcome.feeling,"aiAssist");
+assert.equal(last(chairStudied).outcome.sceneKey,"code");
+assert.ok(chairStudied.skills[0]>chairCoded.skills[0]);
+const chairGrad=structuredClone(chairStudied);
+chairGrad.school.stage=3;chairGrad.school.exams=[{name:"高考",score:660,marks:[220,220,220],status:"normal"}];
+assert.ok(buildGraduationReport(chairGrad).roasts.some(r=>r.key==="wheelchairCheat"),"开过轮椅应在毕业时触发赛博轮椅战神彩蛋诊断");
 // 死学习多次可自行悟出问学长
 let roteOnly=start;
 for(let k=0;k<content.learning.roteUnlockMentor;k++) roteOnly=step(roteOnly,"study",0,"rote");

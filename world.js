@@ -14,6 +14,7 @@ const WORLD = {
   aids: [
     {name:"独立完成", add:0, factor:1, cost:0, gain:7, retrieval:true},
     {name:"请学姐指导", add:8, factor:1, cost:1, gain:8, retrieval:true},
+    {name:"AI 轮椅协助", wheelchair:true, add:8, factor:2, cost:1, gain:3},
     {name:"秘藏星盘", add:12, factor:3, cost:4, gain:0}
   ],
   events: [
@@ -47,7 +48,7 @@ const stages = [
 ];
 const interests = [
   {name:"绘画",scene:"把窗边同一片叶子的三种阴影画进速写本。",unlock:1,skill:2,directDivisor:25,aversionHeal:3.5,tensionHeal:2,art:"",sceneKey:"paint"},
-  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,transferDivisor:25,directDivisor:14,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
+  {name:"编程",scene:"让自己写的小星星第一次按指定的轨迹移动。",unlock:1,skill:0,minStage:1,wheelchairEarly:true,transferDivisor:25,directDivisor:14,aversionHeal:1.5,tensionHeal:0.5,art:"",sceneKey:"code"},
   {name:"音乐",scene:"和同桌把总是错开的那一小节合奏完整。",aversionHeal:4.5,tensionHeal:2.5,art:"",sceneKey:"music"}
 ];
 const discoveries = [
@@ -246,6 +247,12 @@ const studyMethods = [
     id:"ahead",name:"自学下一学段内容",base:4.8,talentAdd:1.6,fatigue:0.9,awareness:1.8,effective:1,
     desc:"顺着已经打牢的{skill}底子，提前翻开下一学段的课本啃下了几道新章节。",
     feeling:"reflect"
+  },
+  {
+    id:"aiAssist",name:"让 AI 拆解思路",base:5.4,talentAdd:1.8,fatigue:0.4,awareness:0.7,effective:1,
+    wheelchair:true,
+    desc:"偷偷摇起轮椅打开 AI 助手，把{skill}难题三两下拆成听得懂的台阶，再照着顺了一遍。",
+    feeling:"aiAssist"
   }
 ];
 const classRankTiers = [
@@ -316,6 +323,7 @@ const outcomeFeelings = {
   "rote": "手腕写得发酸，草稿纸堆了一摞，合上本子却觉得脑子里糊成一团——光靠死学，好像费了很大劲也没走多远。",
   "mentor": "学长学姐随手画的那条辅助线，顶得上我自己闷头硬磨好几晚。会问人，真的不一样。",
   "reflect": "把零碎的题收拢成几条规律的那一刻，忽然觉得脑子里亮堂了一块。原来这才是会学。",
+  "aiAssist": "轮椅一摇，屏幕里的 AI 三两下就把绕人的步骤拆成了清晰台阶——效率高得像开了挂，怪不得让人上瘾。",
   "tired": "眼睛有点发酸，草稿越写越潦草。大概是连着绷太紧了，脑子已经快转不动了。",
   "advanced": "写到最后一行时忽然一轻——原来之前总觉得绕远的地方，今天已经能一步跨过去了。",
   "copyEasy": "三下五除二把答案誊完合上本子，心里暗暗松了口气：反正交差了，省出时间痛快玩去吧。",
@@ -639,6 +647,11 @@ const graduationReflections = {
       tag:"最残忍的清醒",
       title:"拼命学出高认知，只为看清自己追不上",
       body:"路边一条摆烂怪至少还能糊里糊涂考完怪题目太偏，你偏偏在后半程咬牙拼出了 3 级高认知——结果清醒给你的第一个奖赏，就是把小学空白留下的死账一笔笔算到小数点后一位，让你睁着眼睛看清倒计时。"
+    },
+    wheelchairCheat: {
+      tag:"赛博轮椅战神",
+      title:"别装无辜，你在选项里悄悄摇了轮椅",
+      body:"以为藏在自定义菜单里的神秘小开关神不知鬼不觉？系统早给你记小本本上了（共借力 AI 拆题 {ai} 次）。一路坐着轮椅丝滑漂移到终点确实爽，下车前记得活动下腿脚，别真把自己的脑子也放进托管模式啦。"
     },
     rareSurvivor: {
       tag:"反常样本",

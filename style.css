@@ -41,3 +41,5 @@ button,select,input,textarea{font:inherit;color:var(--ink);background:var(--pane
 .fill-video{background:linear-gradient(90deg,#ff8a7a,#ff5f96)}
 .fill-esports{background:linear-gradient(90deg,#8c9eff,#c47eff)}
 .fill-outgoing{background:linear-gradient(90deg,#7ce0b4,#ffdf8e)}
+.secret-wheelchair{display:flex!important;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px dashed #ffffff24;background:#ffffff06;color:var(--sub);font-size:13px;opacity:.76;cursor:pointer;transition:opacity .15s,border-color .15s}
+.secret-wheelchair:hover,.secret-wheelchair:has(input:checked){opacity:1;border-color:#c9a6eb88;color:#e6d4ff;background:#b48cff14}

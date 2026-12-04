@@ -12,6 +12,7 @@ function weightedSkill(save, i) {
 function canHobby(save, i) {
   const h = interests[i];
   if (!h) return false;
+  if (save.wheelchair && h.wheelchairEarly) return true;
   return (h.minStage ?? 0) <= save.school.stage;
 }
 
@@ -19,7 +20,9 @@ function hasMethod(save, id) {
   const m = studyMethods.find(x => x.id === id);
   if (!m) return false;
   if (m.origin && m.origin !== save.origin) return false;
+  if (m.wheelchair && !save.wheelchair) return false;
   if (id === "rote") return true;
+  if (save.wheelchair) return true;
   return (save.planCount ?? 0) >= m.unlockPlan || (save.roteCount ?? 0) >= m.unlockRote;
 }
 
@@ -39,6 +42,7 @@ function newLife() {
     contentVersion:9, learningVersion:8, fatigue:0, sleepDebt:0, aversion:0, playStreak:0, tension:0,
     effectiveTurns:0,
     pendingStudyWeek:null, circles:{study:0,play:0}, videoHabit:0,
+    wheelchair:false, wheelchairUsed:false,
     rusty:WORLD.skills.map(()=>false),
     practiceTiers:WORLD.skills.map(()=>0), completedEvents:[], copied:0,
     roteCount:0, planCount:0, emptyPlans:0, mockSnapshot:null,
@@ -53,6 +57,8 @@ function loadLife(saved) {
   if (!saved || !Array.isArray(saved.skills)) return fresh;
   const life = Object.assign(fresh,structuredClone(saved));
   life.circles={study:saved.circles?.study ?? 0,play:saved.circles?.play ?? 0};
+  life.wheelchair=Boolean(saved.wheelchair);
+  life.wheelchairUsed=Boolean(saved.wheelchairUsed);
   if(life.pendingStudyWeek){
     life.pendingStudyWeek.parts??=life.pendingStudyWeek.rolls?.length ?? studyWeek.parts;
     delete life.pendingStudyWeek.rolls;
@@ -284,7 +290,7 @@ function highLedger(save, view) {
     allEvents.filter((e, idx) => !completedSet.has(idx) && (e.minStage ?? 0) <= 2).map(e => e.skill)
   );
   const maxAidGain = view.aids.length ? Math.max(...view.aids.map(a => a.aid.gain)) * (0.4 + 0.6 * stages[2].pace) : 0;
-  const bestMethodBase = i => Math.max(...studyMethods.filter(m => !m.origin || m.origin === save.origin).map(m => m.base + (i === save.talent ? m.talentAdd : 0)));
+  const bestMethodBase = i => Math.max(...studyMethods.filter(m => (!m.origin || m.origin === save.origin) && (!m.wheelchair || save.wheelchair)).map(m => m.base + (i === save.talent ? m.talentAdd : 0)));
   const simStage2 = WORLD.skills.map((_, i) => save.stageSkills[2]?.[i] ?? 0);
   const simHobbies = interests.map((_, j) => s.hobbies[j] ?? 0);
   const sprintCount = Math.min(freeWeeks, learning.finalSprintWeeks);
@@ -359,7 +365,7 @@ function inspectLife(save) {
   const hobbyBoost = i => {
     const h = interests[i];
     if (h.skill === undefined) return 0;
-    const unlockStage = h.unlock;
+    const unlockStage = save.wheelchair && h.wheelchairEarly ? 0 : h.unlock;
     if (s.stage < unlockStage) return 0;
     return s.hobbies[i] / (h.transferDivisor || balance.transferDivisor);
   };
@@ -390,7 +396,7 @@ function inspectLife(save) {
   }
   const stamp = stage ? stage.name+" · 第 "+Math.min(s.used+1,stage.slots)+" 周" : "毕业纪念";
   const insight=insightRules.levels.filter(lv=>save.awareness>=lv.awareness && save.planning>=lv.planning && (save.effectiveTurns||0)>=lv.effective).length;
-  const aids=WORLD.aids.map((aid,index)=>({aid,index})).filter(({aid})=>!aid.origin || aid.origin===save.origin);
+  const aids=WORLD.aids.map((aid,index)=>({aid,index})).filter(({aid})=>(!aid.origin || aid.origin===save.origin) && (!aid.wheelchair || save.wheelchair));
   function impression(p,index) {
     if(p===1)return insightRules.certain;
     // 每个时段和做法拥有固定的主观印象。刷新或反复打开选项不会重掷。
@@ -601,6 +607,7 @@ function buildGraduationReport(save) {
   const primaryPlay=journal.filter(e=>e.stage===0 && e.kind==="play").length;
   const primaryStudy=journal.filter(e=>e.stage===0 && e.kind==="study").length;
   const studyTotal=journal.filter(e=>e.kind==="study").length;
+  const aiUses=journal.filter(e=>e.outcome?.feeling==="aiAssist").length;
   const mentorUses=journal.filter(e=>e.outcome?.feeling==="mentor").length;
   const reflectUses=journal.filter(e=>e.outcome?.feeling==="reflect").length;
   const stayUpUses=journal.filter(e=>e.outcome?.feeling==="sneakNight").length;
@@ -654,6 +661,7 @@ function buildGraduationReport(save) {
   if(videoUses>=2) addRoast("videoJunkie",{videos:videoUses});
   if(copied>=2) addRoast("copyKing",{copied});
   if(view.insight>=3 && (hadUnrecoverable || avgSkill<32)) addRoast("clearEyedDoom");
+  if(save.wheelchair || save.wheelchairUsed || aiUses>0) addRoast("wheelchairCheat",{ai:aiUses});
   if(!roasts.length) addRoast("rareSurvivor");
 
   const examTrail=s.exams.map(ex=>({
@@ -917,6 +925,7 @@ function settleLifeAction(save, action, random, week = null) {
       next.skills[i]=weightedSkill(next,i);
       if(s.stage<2)next.skillStudied[i]=(next.skillStudied[i]||0)+1;
       if(studyMethod==="rote")next.roteCount=(next.roteCount||0)+1;
+      if(studyMethod==="aiAssist")next.wheelchairUsed=true;
       next.playStreak=0;
       const avRate=view.stage.aversionRate ?? 1;
       if(view.finalSprint){
@@ -926,7 +935,7 @@ function settleLifeAction(save, action, random, week = null) {
         next.aversion=clampAversion((next.aversion||0)-1.5);
         if((save.aversion||0)>=2)feedback.push("aversionPlanDrive");
       }else{
-        const avAdd=(studyMethod==="rote"?2.2:1.3)*avRate;
+        const avAdd=(studyMethod==="rote"?2.2:studyMethod==="aiAssist"?0.9:1.3)*avRate;
         next.aversion=clampAversion((next.aversion||0)+avAdd);
         if(next.aversion>=learning.aversionWarn)feedback.push("aversionHigh");
       }
@@ -1104,6 +1113,7 @@ function settleLifeAction(save, action, random, week = null) {
       if(reviewing){
         review();gain+=learning.reviewGain;
       }
+      if(aid.wheelchair)next.wheelchairUsed=true;
       if(aid.retrieval || reviewing)recall(event.skill);
       if(aid.retrieval)next.effectiveTurns=round1((next.effectiveTurns||0)+1);
       learn(event.skill,gain*(save.sleepDebt>0?learning.sleepDebtFactor:1));
@@ -1189,7 +1199,7 @@ function settleLifeAction(save, action, random, week = null) {
   if(kind==="study" && studyMethod==="ahead")entry.curriculumStage=s.stage+1;
   let feeling=action.type,sceneKey=action.type,art="";
   if(action.type==="study"){
-    sceneKey="desk";
+    sceneKey=studyMethod==="aiAssist"?"code":"desk";
     const mObj=studyMethods.find(m=>m.id===studyMethod);
     feeling=kind==="studyInterrupted"?"":view.finalSprint?"finalSprint"
       :next.fatigue>=learning.fatigueLimit?"tired"
