@@ -28,13 +28,13 @@ const WORLD = {
 };
 const stages = [
   {
-    name:"小学",slots:24,pace:1,weight:0.6,legacyCap:20,exam:"小学毕业考",difficulty:4,knee:15,allowPlay:true,
+    name:"小学",slots:24,pace:1,weight:0.3,legacyCap:20,exam:"小学毕业考",difficulty:0.45,knee:3.6,allowPlay:true,
     aversionRate:1,crunchTick:1.2,
-    story:"操场上的粉笔格子一直画到树荫里。大人们总笑着说，小学只要玩就好，以后的事以后再说。",
-    banner:"操场外头风正好，大人总说，小学只要玩就好。"
+    story:"操场上的粉笔格子一直画到树荫里。小学课本薄得像小人书，大人们总笑着说，小学只要玩就好，以后的事以后再说。",
+    banner:"小学课本很薄、考试简单，大人们总说「小学只要玩就好」——可提前开智的人早就偷偷翻开初中课本了。"
   },
   {
-    name:"初中",slots:16,pace:0.72,weight:0.8,legacyCap:22,exam:"中考",difficulty:10,knee:16,allowPlay:true,
+    name:"初中",slots:16,pace:0.65,weight:0.8,legacyCap:22,exam:"中考",difficulty:13,knee:16,allowPlay:true,
     aversionRate:1.25,crunchTick:1.8,
     story:"课表一下子排满了。早读、晚练、月考排名轮番逼近，突然觉得以前慢悠悠晃掉的时间有点追不回来了。",
     banner:"早读、月考和倒计时挤在同一张课表上，周围的人都在往前赶。"
@@ -73,10 +73,10 @@ const studyWeek = {
   videoHabit:{cap:4,activityGain:1.2,beatGain:0.9,longBeatGain:1.2,unusedWeekDecay:0.3,detoxDecay:0.8,moreAt:2,lockAt:3.4,studyPenalty:0.25,sleepTemptationAt:2},
   homework:{fromStage:1,threshold:3,habitFactor:1,aversionFactor:0.25,sleepDebtFactor:2},
   classroom:{
-    perSubject:[0.05,0.1,0.15], middleSelfStudy:1.0,
-    playFactor:[0.6,0.4,0.4], videoPenalty:0.40
+    perSubject:[0.22,0.1,0.15], middleSelfStudy:1.0,
+    playFactor:[0.7,0.4,0.4], videoPenalty:0.40
   },
-  aheadAt:[10,22],
+  aheadAt:[3.2,18],
   primaryChoice:{
     homeHint:"回到家就能歇一会儿。作业还有时间。",
     outHint:"「还差一个人，你今天来不来？」他们就在楼下，现在过去还赶得上开场。",
@@ -646,7 +646,12 @@ const graduationReflections = {
     clearEyedDoom: {
       tag:"最残忍的清醒",
       title:"拼命学出高认知，只为看清自己追不上",
-      body:"路边一条摆烂怪至少还能糊里糊涂考完怪题目太偏，你偏偏在后半程咬牙拼出了 3 级高认知——结果清醒给你的第一个奖赏，就是把小学空白留下的死账一笔笔算到小数点后一位，让你睁着眼睛看清倒计时。"
+      body:"路边一条摆烂怪至少还能糊里糊涂考完怪题目太偏，你偏偏在后半程咬牙拼出了 3 级高认知——结果清醒给你的第一个奖赏，就是把早年空白留下的死账一笔笔算到小数点后一位，让你睁着眼睛看清倒计时。"
+    },
+    primaryIllusion: {
+      tag:"小学幻觉受害者",
+      title:"「我小学明明随便考高分的啊？」",
+      body:"小学毕业考轻轻松松拿了 {e0} 分，真以为自己是不用死读书的天选松弛感学霸；结果一脚迈进初中直接腰斩到 {e1} 分。原来小学内容薄得两周就能学完，别人早就提前啃完了初中课本，只有你还活在小学送分卷制造的温柔幻觉里。"
     },
     wheelchairCheat: {
       tag:"赛博轮椅战神",
@@ -734,8 +739,8 @@ const graduationReflections = {
       consequence:"你没有给自己留下一笔虚假的「纸面繁荣」。每一分实力都是自己脑子一寸寸磨出来的，上了考场至少不用提心吊胆怕露馅。"
     },
     playedPrimaryHeavy:{
-      mindset:"你把大人口中那句轻飘飘的「小学嘛，玩就对了」当成了免死金牌，整个童年痛痛快快地交给了操场、游戏和屏幕，觉得升学那是遥远得像下辈子的事。",
-      consequence:"童年确实快乐得毫无负担，代价是乘上 0.6 权重的小学底仓近乎空白。到了高三真正算总账时你才明白：有些早年省下来的力气，后来熬干黑眼圈也补不回来。"
+      mindset:"你把大人口中那句轻飘飘的「小学嘛，玩就对了」当成了免死金牌——尤其是小学考卷那么简单，随便玩照样考高分，更让你深信自己天生聪明、不用提前卷。",
+      consequence:"小学考场给你发了一张极具欺骗性的高分成绩单，直到迈进初中你才傻眼：原来小学知识薄得两周就能学完，提前开智的同学早就把初中底仓攒了一大截，而你从初中第一天起就怎么追也追不上了。"
     },
     playedBalanced:{
       mindset:"你既没有为了分数把自己逼成没有感情的刷题机器，也没放任自己彻底玩野，知道在脑子快冒烟时出去透口气，回过神再坐回桌前。",

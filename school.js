@@ -51,7 +51,7 @@ function stageWord(val, capWeight) {
 function renderLedger(container, ledger) {
   const box=document.createElement("div");box.className="ledger";
   const head=document.createElement("strong");
-  head.textContent=ledger.numeric?"能力底账（小学 ×0.6 · 初中 ×0.8 · 高中 ×1.0）":"三学段底子回望";
+  head.textContent=ledger.numeric?`能力底账（小学 ×${stages[0].weight} · 初中 ×${stages[1].weight} · 高中 ×${stages[2].weight.toFixed(1)}）`:"三学段底子回望";
   box.append(head);
   for(const row of ledger.rows){
     const line=document.createElement("div");line.className="ledger-row";

@@ -11,7 +11,7 @@ function examAssessment(exam,previous) {
 function stageReflection(save,stageIndex,exam) {
   const entries=save.school.journal.filter(entry=>entry.stage===stageIndex);
   const context={
-    stage:stageIndex,exam,entries,
+    stage:stageIndex,exam,entries,prevScore:save.school.exams[stageIndex-1]?.score ?? 0,
     complete:entries.length===stages[stageIndex].slots && entries.every(e=>e.kind!=="legacy"),
     count:kind=>entries.filter(e=>e.kind===kind).length,
     frequent(kind) {

@@ -164,7 +164,11 @@ function classRank(save, view) {
   else if (avg >= 7) rank = Math.max(17, Math.min(30, Math.round(30 - ((avg - 7) / 6) * 13)));
   else rank = Math.max(31, Math.min(50, Math.round(50 - (avg / 7) * 19)));
   const tier = classRankTiers.find(t => rank <= t.maxRank) || classRankTiers.at(-1);
-  return {rank, total:50, note:tier.note};
+  const elemScore = save.school.exams?.[0]?.score ?? 0;
+  const shock = elemScore >= 550 && rank >= 25
+    ? ` 心里满是问号：奇怪，我小学随便玩都能考 ${elemScore} 分，怎么一进初中突然一点都追不上别人了……`
+    : "";
+  return {rank, total:50, note:tier.note + shock};
 }
 
 function masteryPerf(save, view) {
@@ -374,7 +378,13 @@ function inspectLife(save) {
     const isAhead = methodId === "ahead" && Boolean(stages[s.stage + 1]);
     const targetStageIdx = isAhead ? s.stage + 1 : s.stage;
     const targetStage = stages[targetStageIdx];
-    const base = method.base + (i === save.talent ? method.talentAdd : 0);
+    let rawBase = method.base, rawTalent = method.talentAdd;
+    if (isAhead && s.stage === 0) {
+      if (hasMethod(save, "reflect")) { rawBase = 4.8; rawTalent = 1.6; }
+      else if (hasMethod(save, "mentor")) { rawBase = 4.2; rawTalent = 1.4; }
+      else { rawBase = 2.8; rawTalent = 0.9; }
+    }
+    const base = rawBase + (i === save.talent ? rawTalent : 0);
     const boost = methodId==="rote" ? 0 : interests.reduce((sum,h,j)=>sum+(h.skill===i ? hobbyBoost(j) : 0),0);
     const tiredFactor = fatigueEfficiency(save.fatigue);
     const sleepFactor = (save.sleepDebt||0)>0 ? learning.sleepDebtFactor : 1;
@@ -661,6 +671,7 @@ function buildGraduationReport(save) {
   if(videoUses>=2) addRoast("videoJunkie",{videos:videoUses});
   if(copied>=2) addRoast("copyKing",{copied});
   if(view.insight>=3 && (hadUnrecoverable || avgSkill<32)) addRoast("clearEyedDoom");
+  if((s.exams[0]?.score ?? 0)>=550 && (s.exams[1]?.score ?? 999)<=480) addRoast("primaryIllusion",{e0:s.exams[0].score,e1:s.exams[1].score});
   if(save.wheelchair || save.wheelchairUsed || aiUses>0) addRoast("wheelchairCheat",{ai:aiUses});
   if(!roasts.length) addRoast("rareSurvivor");
 
@@ -682,7 +693,7 @@ function buildGraduationReport(save) {
     const gkMark=s.exams.at(-1)?.marks?.[i] ?? 0;
     const studyCnt=journal.filter(e=>e.kind==="study" && e.subject===name).length;
     const copyCnt=journal.filter(e=>(e.kind==="copy" || e.homeworkCopied) && e.subject===name).length;
-    const behavior=`三学段底子构成：小学 ${p}（×0.6）+ 初中 ${m}（×0.8）+ 高中 ${h}（×1.0）`
+    const behavior=`三学段底子构成：小学 ${p}（×${stages[0].weight}）+ 初中 ${m}（×${stages[1].weight}）+ 高中 ${h}（×${stages[2].weight.toFixed(1)}）`
       +(hb>0?` + ${hName}直接加成 ${hb}`:"")
       +`；全程共专题学习 ${studyCnt} 次`
       +(copyCnt>0?`、抄答案 ${copyCnt} 次`:"")
@@ -778,8 +789,10 @@ function studyActionError(save,view,action) {
 
 function canStudyMethod(save,skill,id) {
   if(id!=="ahead")return hasMethod(save,id);
-  const threshold=studyWeek.aheadAt[save.school.stage];
-  return hasMethod(save,"reflect") && threshold!==undefined && Boolean(stages[save.school.stage+1]) && weightedSkill(save,skill)>=threshold;
+  const st=save.school.stage, threshold=studyWeek.aheadAt[st];
+  if(threshold===undefined || !stages[st+1])return false;
+  if(st===0)return (save.stageSkills[0]?.[skill] ?? 0)>=threshold;
+  return hasMethod(save,"reflect") && weightedSkill(save,skill)>=threshold;
 }
 
 function applyAction(save,action,random=Math.random) {
@@ -1157,7 +1170,7 @@ function settleLifeAction(save, action, random, week = null) {
   // 进入考前三周窗口时，自动涌起较明显的考前紧张感（小学/初中/高中逐级加重）
   const nextWeeks=view.stage.slots-(s.used+1);
   if(nextWeeks<=learning.tensionWindow && nextWeeks>0 && !view.inExamCrunch){
-    const baseTen=[3.5,5.0,6.5][s.stage] ?? 4;
+    const baseTen=[1.5,5.0,6.5][s.stage] ?? 4;
     next.tension=clampTension(Math.max(next.tension||0,baseTen));
   }
   const revealedNow=s.stage===2 && !view.ledger.unlocked && s.used+1>=learning.highRevealWeek;
